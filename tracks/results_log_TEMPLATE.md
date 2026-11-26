@@ -4,8 +4,8 @@
 > `RESULTS.md`, and add one row per iteration as you go — not the night before the deadline.
 > It exists because Chapter 16 §16.3 defines an iteration as *done* only when it (1) runs end
 > to end to a result, (2) reports the primary metric **with its spread**, (3) is committed with
-> a note saying what changed and why, and (4) is at least as good as the previous iteration —
-> **or** says in writing why the change was kept anyway. This table is where (2), (3) and (4)
+> a note saying what changed and why, and (4) is at least as good as your current best —
+> **or** says in writing why the change was kept anyway, or that it was reverted. This table is where (2), (3) and (4)
 > land; `git log` is where (1) becomes checkable. It also makes writing the report an assembly
 > job rather than an archaeology project.
 >
@@ -27,10 +27,10 @@ Paste the metric straight from the harness — `rep["summary"]` prints the requi
 `mean cohens_kappa 0.61 (sd 0.12, range 0.34-0.73 across 8 subjects)`. A pooled number with no
 spread is half a result.
 
-| # | Date | What changed & why (one line) | Primary metric **with spread** | Better than previous? | If not — why it was kept | Commit |
+| # | Date | What changed & why (one line) | Primary metric **with spread** | Better than current best? | Kept? If not better: why kept, or "reverted" | Commit |
 |---|---|---|---|---|---|---|
 | 1 | 2026-09-29 | *e.g.* supplied baseline, unchanged — establish the floor | mean κ 0.41 (sd 0.09, range 0.29–0.55 across 6 subjects) | — (baseline) | — | `a1b2c3d` |
-| 2 |  |  |  | yes / no |  |  |
+| 2 | *e.g.* 2026-10-06 | *e.g.* z-score each recording in preprocessing — reduce between-subject amplitude differences | mean κ 0.40 (sd 0.10, range 0.27–0.54 across 6 subjects) | no | *e.g.* not kept: no improvement, within the spread — reverted | `d4e5f6a` |
 | 3 |  |  |  | yes / no |  |  |
 | 4 |  |  |  | yes / no |  |  |
 
@@ -39,6 +39,16 @@ same seed. A change that lowers the metric can still be the right call (simpler,
 robust across subjects, removes a leak). Say so in the column instead of quietly reverting it:
 "kept — κ fell 0.02 but the worst-subject κ rose from 0.18 to 0.31" is a stronger result than a
 silent higher mean.*
+
+**Log what did not work too.** A change you tried and reverted is a valid, useful row — Criterion 7
+asks for at least one alternative that was tested and did not help. "Kept" means adopted into the
+pipeline for the next steps; compare each new change with your **current best**, not with a row
+you rejected.
+
+**Commits.** Several rows may share one commit hash if that commit contains everything needed to
+reproduce each of them (e.g. a notebook cell that runs several configurations side by side) — name
+the configuration or cell in the row. Separate commits as you work are still better: `git log` is
+how Criterion 9 checks that the log was kept during the project.
 
 ## ⚠️ Before you fill in many rows — the garden of forking paths
 
