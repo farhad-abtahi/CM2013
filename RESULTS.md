@@ -27,6 +27,22 @@ Older calibrated runs (#15–34, where applicable) removed repetitions 1–2 fro
 
 These are development results: we have used them to make choices. The final-test subjects stay separate. Changing the people, repetitions or folds also changes the experiment, so compare methods within the same test.
 
+## Linear SVM vs weak-shift forest — plan, 2026-11-30
+
+Marissa's fixed linear SVM gained 0.0097 mean macro-F1 over the forest on S1–S10 under Calibration, but S2 scored lower. Try that one classifier on our current S1–S22 folds. Use `LinearSVC(C=1.0, class_weight="balanced", random_state=0, max_iter=5000)` with fold-fitted `StandardScaler`, the same 50 features and the same training-only shift weights as the forest (#61). Keep RMS, windows and scoring fixed. Change requires at least +0.005 on new-subject all-window macro-F1, at most 0.005 within-subject loss, and no convergence warnings. Report S2 and the bottom five separately. No parameter tuning.
+
+## Linear SVM vs weak-shift forest — results, 2026-11-30
+
+| Evaluation | Forest (#61) | Linear SVM (#64) | Change |
+|---|---:|---:|---:|
+| Within-subject, training-fold RMS | 0.807 ± 0.047 | 0.744 ± 0.051 | −0.0634 |
+| New-subject, Calibration | 0.261 ± 0.044 | 0.252 ± 0.058 | −0.0092 |
+| New-subject, calibration rule scored on all windows | 0.262 ± 0.043 | 0.252 ± 0.056 | −0.0096 |
+
+Keep the weak-shift forest. The linear SVM lost ground within-subject for all 22 people. Under Calibration, S2 fell from 0.204 to 0.092 and the bottom-five mean fell from 0.212 to 0.175. The ten-subject gain did not carry over to this comparison.
+
+Scores are mean subject macro-F1 ± SD. The notebook ran 115 SVM fits in 192 seconds with zero convergence warnings. Scored labels, subjects and folds matched the saved forest predictions in all three modes. To reproduce, run the weak-shift forest cell followed by **Linear SVM vs weak-shift forest**. S23–S27 were unused.
+
 ## Top-25 selection with rise/fall and weak shifts — plan before scores, 2026-11-21
 
 Run one new setting on S1–S22. Compare the tree-ranked top 25 to the matched 60-feature rise/fall plus weak-shift reference (#62). Fit the selector on original training rows inside each fold, shift the full vectors before selecting columns, and apply the same columns to original test windows. Keep the 0.1 shift-copy weights and all other settings fixed. Use the existing +0.005 all-window gain and maximum 0.005 within-subject loss rule against #62. Report rise/fall retention and Calibration diagnostics. S23–S27 stay reserved.
@@ -357,6 +373,7 @@ The code-version column records the base commit where the notebook edits were un
 | 61 | 2026-11-21 | Weak shifts with 50 features and copy weight 0.1, S1–S22. Same folds and windows as #41. Notebook: `run_rise_shift('Weak shifts', rise_fall=False)`. | Within-subject mean 0.807 (SD 0.047, range 0.722–0.888); new-subject Calibration mean 0.261 (SD 0.044, range 0.194–0.361); new-subject calibration rule, all windows mean 0.262 (SD 0.043, range 0.192–0.357). | Vs #41: all-window +0.0055, within −0.0021. Calibration bottom five 0.175 → 0.212. | yes | Kept as the preferred development candidate for the follow-up. Final freeze pending. | Base `f3aabc1`; changes uncommitted |
 | 62 | 2026-11-21 | Weak shifts with 60 features, moving rise/fall with each channel. Same folds and windows as #41, #59 and #61. Notebook: `run_rise_shift('Rise/fall + weak shifts', rise_fall=True)`. | Within-subject mean 0.808 (SD 0.048, range 0.719–0.887); new-subject Calibration mean 0.262 (SD 0.044, range 0.209–0.358); new-subject calibration rule, all windows mean 0.262 (SD 0.043, range 0.209–0.355). | Vs #41: all-window +0.0059, within −0.0014. Adds +0.0004 all-window relative to #61. | no | not kept: only +0.0004 on top of weak shifts alone (#61). | Base `f3aabc1`; changes uncommitted |
 | 63 | 2026-11-21 | Tree top 25 of 60 with rise/fall and weak shifts, S1–S22. Selector fit on original training rows; same windows and folds as #62. Notebook: `emg-rise-shift-top25-run`. | Within-subject mean 0.805 (SD 0.046, range 0.716–0.883); new-subject Calibration mean 0.242 (SD 0.043, range 0.179–0.345); new-subject calibration rule, all windows mean 0.243 (SD 0.044, range 0.174–0.345). | Vs #62: all-window −0.0188; within −0.0033. All rise/fall features dropped. Vs preferred #61: all-window −0.0184; within −0.0026. | no | not kept: selection lowered both means and dropped all rise/fall features. | Base `f3aabc1`; changes uncommitted |
+| 64 | 2026-11-30 | Replace the weak-shift forest with a balanced linear SVM (C=1, seed 0). Same S1–S22 folds, windows, 50 features and training shifts. Notebook: `emg-linear-svm-compare`. | Within-subject mean 0.744 (SD 0.051, range 0.634–0.834); new-subject Calibration mean 0.252 (SD 0.058, range 0.092–0.357); new-subject calibration rule, all windows mean 0.252 (SD 0.056, range 0.092–0.344). | Vs #61: all-window −0.0096; within −0.0634. Calibration S2: 0.204 → 0.092. | no | not kept: all three means fell. Keep the weak-shift forest. | Base `f720c04`; changes uncommitted |
 
 ## Decision after the shift and feature tests — 2026-11-21
 
