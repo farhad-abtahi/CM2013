@@ -51,6 +51,21 @@ pip install -r requirements-real.txt
 For an exact, reproducible environment matching what these notebooks were
 validated against, use `requirements-lock.txt` instead of `requirements.txt`.
 
+## Reproduce the EMG development scores
+
+Use [`notebooks/track_emg_ninapro.ipynb`](notebooks/track_emg_ninapro.ipynb) as the entry point and [`RESULTS.md`](RESULTS.md) for the scores and decisions. The recent EMG runs used Python 3.12.1 and the following package versions. Select this Python environment as your notebook kernel.
+
+```bash
+python -m pip install numpy==2.5.3 scipy==1.18.1 scikit-learn==1.9.1 joblib==1.6.0 threadpoolctl==3.7.0 matplotlib==3.11.2 ipykernel==7.4.0
+```
+
+1. Run the setup and **Get the data** cells with `USE_REAL = True`. Use a development cache containing DB1 exercise E1 for S1–S22 only.
+2. Run the definition cells for `NormalisedEMGTrack`, `RelativeMAVTrack` and `FoldNormalisedEMGTrack`, in that order.
+3. Under **Stage 4: make feature selection actually choose**, run the `Top25EMGTrack` and `run_selection25` definition cells, then `run_selection25("All 50")` to print reference #41.
+4. For weak shifts (#61), run the cells defining `shift_ring_features`, `FloorRiseEMGTrack` and `RiseShiftEMGTrack`, in that order. Then run `run_rise_shift('Weak shifts', rise_fall=False)` to print the candidate's scores.
+
+The forest uses seed 0. Within-subject folds split repetitions, and new-subject folds split subjects. Earlier comparison cells are optional. The final-test pipeline is still pending a freeze. Keep S23–S27 in a separate cache for final prediction.
+
 ## Capstone datasets — you download them, not us
 
 The capstone tracks (`tracks/`) never bundle real data in this repo — `git clone`
