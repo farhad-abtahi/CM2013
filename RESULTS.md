@@ -1,312 +1,47 @@
-# EMG Ninapro results
+# EMG Ninapro team results
 
-We use real DB1 recordings, exercise E1. S1–S22 are available for development. S23–S27 are saved for the final test and have not been used.
+We use Ninapro DB1 exercise E1. S1–S22 are the development pool. S23–S27 stayed untouched.
 
-## What we use now
+## Where we landed
 
-| Part | Choice |
+**Preferred development candidate:** 200 ms windows every 150 ms, per-channel RMS scaling without extra smoothing, 50 features with no selection, a balanced 200-tree random forest (seed 0), and weak shifts during training. The features are relative MAV, RMS, waveform length, variance and FFT-based mean frequency per channel. Weak shifts add two training copies with channels 1–8 rolled by ±1, each at weight 0.1. Channels 9–10 and the order at prediction time stay fixed.
+
+Mean subject macro-F1 ± SD on the same S1–S22 folds and scored windows:
+
+| Pipeline | Within-subject | New-subject, Calibration | New-subject, all windows |
+|---|---:|---:|---:|
+| Unshifted reference (#41) | 0.809 ± 0.047 | 0.255 ± 0.064 | 0.256 ± 0.064 |
+| Weak-shift forest (#61) | 0.807 ± 0.047 | 0.261 ± 0.044 | 0.262 ± 0.043 |
+| Weak-shift linear SVM (#64) | 0.744 ± 0.051 | 0.252 ± 0.058 | 0.252 ± 0.056 |
+
+Weak shifts gained **0.0055** on all-window new-subject scoring and lost **0.0021** within-subject. Under Calibration, S2 rose from **0.059 to 0.204** and the bottom-five mean rose from **0.175 to 0.212**. Six of 22 people improved on all-window scoring. With S2 omitted, the mean change was −0.0011. The strongest reason to prefer weak shifts is the low-end improvement we saw in development.
+
+## Decisions we would report
+
+| Decision | Evidence |
 |---|---|
-| Windows | 200 ms long, one prediction every 150 ms |
-| Preprocessing | Divide each channel by that person's calibration RMS; no extra smoothing |
-| Features | Relative MAV, RMS, waveform length, variance and FFT-based mean frequency: 5 per channel, 50 total |
-| Feature selection | Keep all 50 |
-| Classifier | Supplied random forest, 200 trees, seed 0, imbalance=`balanced` |
-| Channel order | Original order |
+| Use per-person RMS | The matched 22-subject check raised new-subject macro-F1 from 0.186 to 0.248, with 21 of 22 improving (#22–23, earlier protocol). The gain comes with an extra requirement for each new user: personal calibration. |
+| Revisit channel order after seeing S2 struggle | Direct g01 alignment lowered the group mean (#17, #19), and full-weight shifts hurt within-subject performance (#48, #50). Weak training shifts kept most of the within-subject score and improved the bottom five (#61). |
+| Keep 200 ms and all 50 features | With matched scored windows, the 300 ms new-subject gain was +0.0019 (#44–46). Wavelets, correlations, rise/fall and feature selection gave small or negative changes in their matched comparisons (H28, H34, #42–43, #59, #62–63). |
+| Keep the balanced forest | No class weights gave a small gain below the declared threshold (#35–38). Marissa's linear SVM was promising on S1–S10 (M9), but on the matched S1–S22 comparison it lost 0.0096 all-window and 0.0634 within-subject (#64). |
+| Report the transfer failure | g09 and g12 recur as weak new-subject gestures. In the saved weak-shift predictions under Calibration, each has about 10% recall and each is most often mistaken for g11. |
 
-The custom evaluator fits RMS per subject using the allowed calibration or training-fold signals, then passes the stored scales to preprocessing. This is a deliberate exception to the usual `clf=` or `select_features()` fitting path because an unseen subject needs their own calibration scale. RMS is never fitted on the pooled cohort.
+## How to read the scores
 
-- **Within-subject:** fit channel RMS on the training repetitions of each fold. Use all ten repetitions across the five folds.
-- **New-subject — Calibration:** fit each person's RMS separately using only their unlabelled repetitions 1–2, including for unseen subjects. Train on all windows of training subjects and score repetitions 3–10 of test subjects.
-- **New-subject — calibration rule, all windows:** use the same subject-fold models and score every test window, including repetitions 1–2. This matches final-test scoring and includes windows that contributed to estimating the RMS scales.
+- **Within-subject:** five folds split by repetition within each person. Fit channel RMS on training repetitions in each fold. Fit the scaler, selector when used, and classifier on training rows only.
+- **New-subject:** split by person (five folds on S1–S22). Fit RMS separately from each person's unlabelled repetitions 1–2. Calibration scores test repetitions 3–10. All-window scoring also includes repetitions 1–2. DB1 calibration is simulated offline because those repetitions are spread through the recording.
+- Older Calibration runs excluded repetitions 1–2 from classifier training as well. Marissa's No calibration runs use no personal calibration signals. Compare changes against their own matched references.
+- We reused development subjects across many choices. The log also contains baselines, exact reruns, seed checks and a leakage demonstration. Treat the gains as exploratory. The final pipeline and its all-window expected score are still pending a freeze.
 
-Calibration is **simulated and prompted**. Repetitions 1–2 are spread throughout DB1 rather than recorded before use. This can use later signals for earlier predictions, so these results do not demonstrate live operation. RMS fitting uses signals and repetition indices, not gesture labels.
+## Iteration log
 
-Older calibrated runs (#15–34, where applicable) removed repetitions 1–2 from classifier training as well as scoring, and used that fixed pool for within-subject RMS. They remain below as history. No scored test repetition contributed to those RMS scales, but they are not the current training-fold protocol. Do not attribute changes between the old and current runs to imbalance handling alone.
+Shared rows #1–25 appear once. Barnabas retains IDs #26–64. Haripriya's branch uses H26–H35, and Marissa's comparisons use M1–M9. A decision to keep a setting on one branch describes that branch's experiment. The team candidate above comes from matched runs #41, #61 and #64.
 
-“Within-subject” means testing on different repetitions from the same person. “New-subject” means testing on people excluded from classifier training. With up to 12 subjects we use LOSO. With 22 we use five folds by subject. Within-subject testing uses five repetition folds per person. Each fold fits a fresh feature selector and classifier pipeline on training rows only, including StandardScaler and any resampling used.
+<details>
+<summary>Shared and Barnabas trials (#1–64)</summary>
 
-These are development results: we have used them to make choices. The final-test subjects stay separate. Changing the people, repetitions or folds also changes the experiment, so compare methods within the same test.
 
-## Linear SVM vs weak-shift forest — plan, 2026-11-30
-
-Marissa's fixed linear SVM gained 0.0097 mean macro-F1 over the forest on S1–S10 under Calibration, but S2 scored lower. Try that one classifier on our current S1–S22 folds. Use `LinearSVC(C=1.0, class_weight="balanced", random_state=0, max_iter=5000)` with fold-fitted `StandardScaler`, the same 50 features and the same training-only shift weights as the forest (#61). Keep RMS, windows and scoring fixed. Change requires at least +0.005 on new-subject all-window macro-F1, at most 0.005 within-subject loss, and no convergence warnings. Report S2 and the bottom five separately. No parameter tuning.
-
-## Linear SVM vs weak-shift forest — results, 2026-11-30
-
-| Evaluation | Forest (#61) | Linear SVM (#64) | Change |
-|---|---:|---:|---:|
-| Within-subject, training-fold RMS | 0.807 ± 0.047 | 0.744 ± 0.051 | −0.0634 |
-| New-subject, Calibration | 0.261 ± 0.044 | 0.252 ± 0.058 | −0.0092 |
-| New-subject, calibration rule scored on all windows | 0.262 ± 0.043 | 0.252 ± 0.056 | −0.0096 |
-
-Keep the weak-shift forest. The linear SVM lost ground within-subject for all 22 people. Under Calibration, S2 fell from 0.204 to 0.092 and the bottom-five mean fell from 0.212 to 0.175. The ten-subject gain did not carry over to this comparison.
-
-Scores are mean subject macro-F1 ± SD. The notebook ran 115 SVM fits in 192 seconds with zero convergence warnings. Scored labels, subjects and folds matched the saved forest predictions in all three modes. To reproduce, run the weak-shift forest cell followed by **Linear SVM vs weak-shift forest**. S23–S27 were unused.
-
-## Top-25 selection with rise/fall and weak shifts — plan before scores, 2026-11-21
-
-Run one new setting on S1–S22. Compare the tree-ranked top 25 to the matched 60-feature rise/fall plus weak-shift reference (#62). Fit the selector on original training rows inside each fold, shift the full vectors before selecting columns, and apply the same columns to original test windows. Keep the 0.1 shift-copy weights and all other settings fixed. Use the existing +0.005 all-window gain and maximum 0.005 within-subject loss rule against #62. Report rise/fall retention and Calibration diagnostics. S23–S27 stay reserved.
-
-## Top-25 selection with rise/fall and weak shifts — S1–S22 results, 2026-11-21
-
-Selecting 25 features lowered all-window new-subject mean macro-F1 by 0.0188 and within-subject by 0.0033 versus all 60 features with the same shifts (#62). The top-25 means were 0.805 ± 0.046 within-subject, 0.242 ± 0.043 under new-subject Calibration, and 0.243 ± 0.044 under the calibration rule scored on all new-subject windows.
-
-The selector dropped all rise/fall values in all 115 folds. Each new-subject fold kept all ten relative MAV, all ten RMS and five waveform-length values. The Calibration bottom-five mean fell from 0.213 to 0.198, and onset macro-F1 fell from 0.216 to 0.191. Keep all 50 features for the weak-shift candidate. Completed 115 classifier fits and 115 selector fits on the matched folds and windows. No hold-out subjects were used.
-
-## Rise/fall and weak shifts — plan before scores, 2026-11-21
-
-Use S1–S22. Run weak shifts with 50 features and weak shifts plus the ten rise/fall features. Reuse matched current and rise/fall-only scores (#41 and #59). Give originals weight 1 and each left/right shifted copy weight 0.1, inside training folds only. Keep channels 9–10 fixed and move each ring channel's features together. Keep ordinary RMS, balanced class weights, the 200-tree forest, windows and seed fixed. Use the same +0.005 all-window new-subject rule and maximum 0.005 within-subject loss. Report Calibration and its bottom-five, S2 and onset diagnostics separately. S23–S27 stay reserved.
-
-## Rise/fall and weak shifts — S1–S22 results, 2026-11-21
-
-Both shifted settings passed our practical rule. Weak shifts alone gained +0.0055 on the new-subject calibration rule scored on all windows and lost 0.0021 within-subject. The combination gained +0.0059 and lost 0.0014. Adding rise/fall to weak shifts improved the all-window mean by just 0.0004. Weak shifts alone are the simpler candidate.
-
-Under new-subject Calibration, the bottom-five mean rose from 0.175 to 0.212 with weak shifts alone or 0.213 with the combination. S2 rose from 0.059 to 0.204 or 0.211. Rise/fall alone remains best for onsets (0.221 vs 0.216 for the combination and 0.214 for weak shifts alone). On all-window scoring, only 6 and 8 people improved, respectively. In a sensitivity check, excluding S2 from the average changed the gains to −0.0011 and −0.0009. The primary scores include all 22 people.
-
-Both settings completed 115 fits. Scored labels, subject IDs, folds and row order matched #41; weak-shift within-subject predictions match #55 exactly for S1–S20. Predictions are in `outputs/emg_inspection/rise_fall_weak_shifts_s1_s22_predictions.npz`. No hold-out subjects were used.
-
-## Rise/fall with no class weights — plan before scores, 2026-11-21
-
-Run one new setting on S1–S22: ten rise/fall contrasts plus no class weights. Compare with the same-fold current 50 features (#41), no weights alone (#36), and rise/fall alone (#59). Keep 200 ms windows, the 150 ms step, ordinary personal RMS and the existing forest fixed. Use the same +0.005 all-window new-subject gain and maximum 0.005 within-subject loss rule. Report separate Calibration scores and onset/bottom-five diagnostics. S23–S27 stay reserved.
-
-## Rise/fall with no class weights — S1–S22 results, 2026-11-21
-
-The combination gave mean subject macro-F1 0.809 ± 0.048 within-subject, 0.256 ± 0.065 under new-subject Calibration, and 0.257 ± 0.065 under the calibration rule scored on all new-subject windows. The all-window gain over #41 was +0.0013, compared with +0.0042 for no weights alone (#36) and +0.0035 for rise/fall alone (#59). The within-subject change was −0.0003. The combination misses our target.
-
-Under new-subject Calibration, onset macro-F1 was 0.216, versus 0.209 for the current pipeline, 0.215 for no weights alone and 0.221 for rise/fall alone. The combination's bottom-five mean was 0.173, versus 0.175 for the current pipeline. Keep the current pipeline. Completed 115 fits matched to #41 and #36, plus five replayed subject folds to verify the onset diagnostic. No hold-out subjects were used.
-
-## RMS floor and rise/fall — plan before scores, 2026-11-21
-
-Compare separately on S1–S22 against the current all-50 run (#41). Keep folds, windows, forest, features and calibration protocol fixed except for the change tested. Use a 20% personal median ring RMS floor for channels 1–8, or append ten signed contrasts between the first and second halves of each 200 ms window. Two new settings, 115 fits each. Keep our existing +0.005 all-window gain and maximum 0.005 within-subject loss rule. Report new-subject Calibration separately. Check its bottom-five mean and the first two retained windows per gesture repetition as diagnostics. Keep S23–S27 reserved.
-
-## RMS floor and rise/fall — S1–S22 results, 2026-11-21
-
-Mean subject macro-F1 ± SD. Compare with the current-50 reference (#41).
-
-| Setting | Within-subject | New-subject Calibration | New-subject calibration rule, all windows |
-|---|---:|---:|---:|
-| Current 50 | 0.809 ± 0.047 | 0.255 ± 0.064 | 0.256 ± 0.064 |
-| RMS floor | 0.810 ± 0.047 | 0.235 ± 0.062 | 0.237 ± 0.062 |
-| Rise/fall (60 features) | 0.810 ± 0.046 | 0.259 ± 0.064 | 0.260 ± 0.065 |
-
-Keep the current pipeline. The 20% floor lowered the all-window new-subject score by 0.0191. In separate Calibration scoring, the bottom-five mean fell from 0.175 to 0.151, S2 fell from 0.059 to 0.057, and only 3 of 22 subjects improved. Rise/fall gained 0.0035 all-window macro-F1, below our +0.005 cutoff, with within-subject change +0.0008. Under Calibration, rise/fall raised onset macro-F1 from 0.209 to 0.221 and the bottom-five mean from 0.175 to 0.176. Onsets are the first two retained windows of each gesture repetition. This is a diagnostic on the development data.
-
-Two new settings, 230 fits total, with matched folds and scored rows. The all-window and within-subject scores used 60,182 windows. Separate Calibration used 47,810 windows, including 4,224 in the onset diagnostic. S23–S27 were unused.
-
-## Weak shifts — S1–S20 results, 2026-11-21
-
-Weaker weights greatly reduce the within-subject cost, but the overall gain is below our cutoff. Mean subject macro-F1 ± SD:
-
-| Setting | Within: training-fold RMS | New subject: Calibration | New subject: calibration rule, all windows |
-|---|---:|---:|---:|
-| Baseline | 0.805 ± 0.046 | 0.260 ± 0.069 | 0.260 ± 0.066 |
-| Weak shifts: copy weight 0.1 | 0.803 ± 0.045 | 0.263 ± 0.047 | 0.264 ± 0.044 |
-
-All-window new-subject gain is +0.0031, below our fixed +0.005 minimum. Within-subject change is −0.0022, which is within the allowed loss. Keep the current pipeline unchanged. Record this as a useful trade-off.
-
-For comparison, the earlier full shifts on the same twenty people, folds and windows scored 0.768 within-subject, 0.253 new-subject under Calibration, and 0.254 under the calibration rule scored on all windows. The fresh baseline exactly reproduces that earlier reference. Weaker weights recovered most of the within-subject loss and slightly improved the new-subject average. This reduces the harm but does not prove its physical cause.
-
-Under new-subject **Calibration**, S2 improves from 0.060 to 0.202, also the new worst-subject score. Only 6 of 20 people improve in new-subject testing (also six on all-window scoring); 7 of 20 improve within-subject. Mean subject recall for g09 changes from 10.0% to 9.1%, and g12 from 9.1% to 8.7%. The two weak gestures remain difficult.
-
-All 210 fits completed on matching folds and windows: 42,992 scored Calibration windows; 54,130 within-subject and all-window windows. All-window scoring includes calibration windows and is not pure Calibration. Calibration is simulated and offline. Every mean, SD and range was recomputed from saved predictions; training-only row counts, weights, 50 features, fixed channels 9–10 and split separation were checked. Within-subject S1–S10 predictions exactly match the earlier weak-shift run. Recorded with scikit-learn 1.9.1, where sample weights also affect bootstrap sampling.
-
-S23–S27 were unused. The chosen 22-subject pipeline and its estimate stay unchanged. The notebook recreates both comparisons without reading result files. Outputs are `weak_shifts_s1_s20_results.json`, `weak_shifts_s1_s20_predictions.npz`, and `weak_shifts_s1_s20_scores.png`.
-
-## Weak shifts — S1–S20 check planned before scores, 2026-11-21
-
-The weak shifts passed the fixed rule on S1–S10. Check the same copy weight 0.1 on S1–S20 against a fresh baseline, without correlations or other changes. Use five subject folds and five repetition folds per person, 105 fits per setting. Keep the original +0.005 all-window new-subject gain / maximum 0.005 within-subject loss rule, RMS calibration, all 50 features, windows and forest fixed. This checks whether the promising result repeats on the larger development pool; it is not an independent final test. S23–S27 stay unused.
-
-## Correlations and weaker shifts — S1–S10 results, 2026-11-21
-
-| Setting | Within: training-fold RMS | New subject: Calibration | New subject: calibration rule, all windows |
-|---|---:|---:|---:|
-| Baseline | 0.812 ± 0.043 | 0.196 ± 0.062 | 0.197 ± 0.059 |
-| Correlations: 58 features | 0.813 ± 0.043 | 0.195 ± 0.068 | 0.194 ± 0.065 |
-| Weak shifts: weight 0.1 | 0.811 ± 0.041 | 0.211 ± 0.046 | 0.210 ± 0.043 |
-
-Mean subject macro-F1 ± SD across ten people. Weak shifts pass the rule: all-window new-subject gain +0.0138, within-subject change −0.0014. The earlier full-shift run on these same subjects/folds had within-subject 0.780 and all-window new-subject 0.211. Weaker weights retain most of the gain with much less within-subject loss. Check on twenty subjects before recommending this candidate. The chosen pipeline stays unchanged for now.
-
-Correlations do not help: all-window change −0.0022; within +0.0002. Under new-subject Calibration, S2 is 0.086 at baseline, 0.074 with correlations and 0.150 with weak shifts. Weak shifts change mean subject recall from 3.9% to 2.5% for g09, and from 5.4% to 7.4% for g12. These gestures remain difficult.
-
-All 180 fits completed on matching windows/folds: 21,802 scored Calibration windows; 27,575 within-subject and all-window windows. All-window scoring includes calibration windows and is not pure Calibration. Calibration is simulated and offline. Fresh baseline predictions exactly match the earlier S1–S10 run. S23–S27 were unused. The notebook recreates the comparison; `correlation_weak_shifts_*` files are outputs only.
-
-The earlier full-shift run on twenty subjects showed a trade-off across people: under new-subject Calibration, S2 gained 0.203 macro-F1, while S20 lost 0.072 and S1 lost 0.063. Within-subject scores fell for all twenty people. These observations motivated smaller copy weights; they do not prove the physical cause of the errors.
-
-The new correlation checks matched NumPy Pearson correlations, handled constant channels, checked the ch8/ch1 pair and gain invariance, and confirmed that the original 50 features stay unchanged. A mock forest fit verified copy weights, labels and unchanged test/source arrays. Every reported mean, SD and range was recomputed from saved predictions. Recorded with scikit-learn 1.9.1, where sample weights also affect bootstrap sampling.
-
-## Correlations and weaker shifts — plan before scores, 2026-11-21
-
-Compare exactly three settings on S1–S10: the current 50-feature baseline, add eight adjacent ring-channel Pearson correlations (58 features), and weak shifted copies (50 features, weight 1 for originals and 0.1 for each left/right copy). Keep the two changes separate. Constant channels give correlation zero. No test-subject label or fitted target alignment is used.
-
-The strong shifts may remove useful channel-position detail, but the score changes do not prove that mechanism. Reducing copy weights is a test of that idea. All shifted copies remain in training; their smaller weights reduce their influence. Keep channels 9–10 and test windows unchanged; add copies inside training folds only, after RMS and feature extraction.
-
-Keep 200 ms windows, 150 ms step, RMS, relative MAV, no smoothing/selection, balanced 200-tree forest and seed 0 fixed. Use ten subject folds and five repetition folds per person. New-subject RMS uses unlabelled repetitions 1–2 per person; score Calibration and all windows separately. Within-subject RMS uses training repetitions only. Calibration is simulated and offline. S23–S27 stay unused. Keep the +0.005 all-window gain / maximum 0.005 within-subject loss rule. A useful ten-subject candidate needs a larger check before adoption. Report all three settings, S2 and g09/g12. This is exploratory follow-up to previously inspected development data.
-
-## Shifted training copies — results on S1–S20, 2026-11-20
-
-Keep the current pipeline. Shifted training copies lower both averages on these 20 subjects. Mean subject macro-F1 ± SD:
-
-| Setting | Within: training-fold RMS | New subject: Calibration | New subject: calibration rule, all windows |
-|---|---:|---:|---:|
-| Baseline | 0.805 ± 0.046 | 0.260 ± 0.069 | 0.260 ± 0.066 |
-| Shifted training copies | 0.768 ± 0.051 | 0.253 ± 0.037 | 0.254 ± 0.036 |
-
-All-window new-subject change: −0.0060. Within-subject change: −0.0374. This fails both parts of our rule. The ten-subject new-subject gain did not repeat. The pool and subject folds changed; compare the two paired settings here rather than treating the earlier ten-subject score as the baseline.
-
-Under new-subject **Calibration**, S2 improves from 0.060 to 0.263 and the worst-subject score rises from 0.060 to 0.205. Only 6 of 20 people improve in new-subject testing (also six on all-window scoring); within-subject scores fall for all 20. Mean subject recall for g09 falls from 10.0% to 8.1%; g12 rises from 9.1% to 12.2%. This helps some difficult subjects but loses too much elsewhere.
-
-Both settings completed 105 fits: five subject folds (16 training people, four test people) and 100 within-subject folds, 210 comparison fits total. Calibration scoring uses 42,992 windows; within-subject and all-window scoring use 54,130. The all-window score includes calibration windows and is not pure Calibration. Calibration is simulated and offline. New-subject scales use each person's unlabelled repetitions 1–2; within-subject scales use training repetitions only. S23–S27 were unused, and the chosen 22-subject pipeline stays unchanged.
-
-Checks verified the same scored windows and folds for both settings, correct training-only copy counts, and fixed channels 9–10. Every mean, SD and range was recomputed from saved predictions. Within-subject S1–S10 predictions exactly match the earlier run for both settings. The notebook recreates this experiment without reading result files. Outputs: `shift_training_s1_s20_results.json`, `shift_training_s1_s20_predictions.npz`, `shift_training_s1_s20_scores.png`.
-
-### CPU speed check
-
-Two extra timing fits used the same real baseline fold: 43,267 training windows and 10,863 test windows, fixed 200-tree forest and seed 0. With `n_jobs=1`, fitting took 47.82 seconds; with `n_jobs=-1`, 8.63 seconds: **5.54× faster in this timing pair**, with identical predictions. Prediction took 0.328 versus 0.126 seconds. Timing excludes feature extraction and is not a guaranteed speed-up for every run. The full baseline comparison took 152 seconds and shifted copies 378 seconds, both using all cores.
-
-## Shifted training copies — S1–S20 follow-up plan, 2026-11-20
-
-Repeat the same two settings on S1–S20 as requested. Use five subject folds (16 training subjects, four test subjects) and five repetition folds per person: 105 fits per setting, 210 total. Keep the original and left/right shifted copies inside training folds only, with channels 9–10 fixed. All other settings and the +0.005 all-window gain / maximum 0.005 within-subject loss rule stay fixed. Compare these two fresh runs; the earlier ten-subject results use a different pool and folds. The current 22-subject pipeline stays unchanged during the test. S21–S22 are outside this comparison; S23–S27 remain unused.
-
-Time one identical baseline fold with `n_jobs=1` and `n_jobs=-1` as a separate speed check (two extra fits, fixed model and data). Verify identical predictions. Report fit and prediction times separately; this excludes feature extraction and is one timing pair.
-
-## Shifted training copies — results on S1–S10, 2026-11-20
-
-It helped new subjects, but hurt within-subject performance. Mean subject macro-F1 ± SD:
-
-| Setting | Within: training-fold RMS | New subject: Calibration | New subject: calibration rule, all windows |
-|---|---:|---:|---:|
-| Baseline | 0.812 ± 0.043 | 0.196 ± 0.062 | 0.197 ± 0.059 |
-| Shifted training copies | 0.780 ± 0.046 | 0.209 ± 0.037 | 0.211 ± 0.036 |
-
-The all-window new-subject gain was +0.0141; within-subject fell by 0.0325. This fails our rule allowing at most a 0.005 within-subject loss. Keep the current 22-subject pipeline unchanged. The ten-subject result is a useful trade-off, not a replacement for the current estimate.
-
-Under new-subject **Calibration**, S2 improved from 0.086 to 0.203. The worst-subject score rose from 0.086 to 0.157, and 6 of 10 subjects improved. Five improved on all-window scoring. Within-subject scores fell for all ten people. Mean subject recall for g09 fell from 3.9% to 1.6%; g12 rose from 5.4% to 9.3%. The shifts do not solve both weak gestures or prove electrode position caused the errors.
-
-Both settings completed 60 fits: ten subject folds and fifty within-subject repetition folds, 120 fits total. Same folds and scored windows: 21,802 for Calibration, 27,575 for within-subject and all-window scoring. All-window scoring includes calibration windows and is not pure Calibration. New-subject RMS used unlabelled repetitions 1–2 for every person; within-subject RMS used training repetitions only. S23–S27 were unused.
-
-Checks verified that only training rows expanded, labels stayed with their copies, each channel's five features moved together, channels 9–10 stayed fixed, and original/test arrays stayed unchanged. Shifted feature blocks matched extraction from permuted, already-scaled signals. All 32 existing EMG tests passed. Every reported mean, SD and range was recomputed from saved predictions.
-
-The notebook contains the training cells, plot, checks and conclusion. It needs no result file as an input. Saved outputs: `shift_training_results.json`, `shift_training_predictions.npz`, `shift_training_scores.png` in `outputs/emg_inspection/`.
-
-## Shifted training copies — plan before scores, 2026-11-20
-
-Compare the current pipeline with two extra copies of every training window on S1–S10. Shift ring channels 1–8 one place left/right, moving each channel's five features together. Leave channels 9–10 fixed. Add copies inside each training fold, after RMS scaling and feature extraction, before the model scaler. Test windows stay unchanged.
-
-Keep 200 ms windows, 150 ms step, all 50 features, relative MAV, no smoothing or selection, balanced weights, 200 trees and seed 0. Use ten subject folds and five repetition folds per person. New-subject RMS uses unlabelled repetitions 1–2 for training and test people. Within-subject RMS uses training repetitions only. Report Calibration and the calibration rule scored on all windows separately. Calibration is simulated and offline; S23–S27 stay unused.
-
-A useful result needs at least +0.005 all-window new-subject mean macro-F1 and within-subject loss no greater than 0.005. A passing result needs a 22-subject check before adoption. The notebook trains both settings from the recordings; saved results are outputs only. This tests tolerance to a simple circular shift, not every anatomical or electrode difference between people.
-
-## Current window-size comparison — plan before scores, 2026-11-20
-
-Inspect the original envelope and trailing RMS at 100, 200 and 300 ms. Plots use S1–S3 calibration repetition 1, g09/g11/g12, channel 4; a second figure shows all ten channels for S2/g09. Each panel uses its own amplitude scale. No padding, future samples or hold-out subjects are used.
-
-Compare exactly those three lengths on S1–S10 first, keeping the current RMS normalisation, relative MAV, all 50 features, no selector/smoothing, balanced 200-tree forest and seed 0. Use the same 300 ms source windows and endings for every length; fit the same scales from those common windows. Within-subject scaling still uses training repetitions only. Keep the step at 150 ms, so 100 ms windows have 50 ms gaps.
-
-Rerun 200 ms as the reference. The shared windows and calibration weighting differ from earlier runs, so old baseline numbers are not the reference for this experiment. Report Calibration and all-window new-subject scores separately. A useful candidate needs at least +0.005 all-window mean macro-F1, with within-subject loss no more than 0.005. Keep the current pipeline until this run is assessed. These are exploratory ten-subject results, not a new 22-subject estimate.
-
-RMS plots: `rms_window_sizes_s2_all_channels.png` and `rms_window_sizes_subjects_gestures.png`. Classification comparison completed; see the results below. S23–S27 stay closed.
-
-## Window-size results — S1–S10, 2026-11-20
-
-Mean macro-F1 ± SD across ten subjects. All three settings used the same 26,800 window endings and folds.
-
-| Window | Within-subject: training-fold RMS | New-subject: Calibration | New-subject: calibration rule, all windows |
-|---|---:|---:|---:|
-| 100 ms | 0.796 ± 0.040 | 0.191 ± 0.060 | 0.191 ± 0.057 |
-| 200 ms | 0.814 ± 0.041 | 0.195 ± 0.072 | 0.194 ± 0.067 |
-| 300 ms | 0.827 ± 0.039 | 0.195 ± 0.066 | 0.196 ± 0.063 |
-
-Keep **200 ms**. At 100 ms, all-window new-subject mean fell by 0.0032 and within-subject fell by 0.0179. At 300 ms, within-subject rose by 0.0135, but the all-window new-subject gain was only 0.0019, below our 0.005 cutoff. No change to the current final pipeline or EXPECTED_SCORE.md.
-
-The RMS plots show lower, wider responses to some short peaks at 300 ms. The 100 ms curves preserve more detail, but that did not improve classification here. This does not prove the peaks are noise. Window length changes all five feature families, not just RMS. At the fixed 150 ms step, 100 ms windows also leave 50 ms gaps.
-
-Plot examples use calibration repetition 1 only. Their original envelope values are shown in grey, with trailing RMS in blue/orange/green. Each panel has its own amplitude scale. The 100/200/300 ms curves use no future samples and no zero padding. The separate calibration RMS scaling is fixed across the three settings.
-
-Completed 180 fits on real S1–S10, E1. Selectors, model scaling and the classifier use training folds only. Within-subject RMS uses training repetitions; new-subject RMS uses repetition-1–2 signals without labels. All-window scoring includes calibration windows and is not pure Calibration. S23–S27 were unused. Scores and prediction arrays are saved beside the figures. These are ten-subject exploratory results, not a replacement for the current 22-subject estimate.
-
-## Latest comparison: selecting 25 features — 2026-11-20
-
-Both selectors kept exactly 25 features in every fold. Mean macro-F1 ± SD across 22 subjects:
-
-| Selection | Within-subject: training-fold RMS | New-subject: Calibration | New-subject: calibration rule, all windows |
-|---|---:|---:|---:|
-| All 50 | 0.809 ± 0.047 | 0.255 ± 0.064 | 0.256 ± 0.064 |
-| Tree: top 25 | 0.809 ± 0.046 | 0.241 ± 0.063 | 0.243 ± 0.064 |
-| L1: top 25 | 0.809 ± 0.046 | 0.242 ± 0.061 | 0.242 ± 0.061 |
-
-Keep **all 50**. Tree lowered the all-window new-subject mean by 0.0136; L1 lowered it by 0.0137. Within-subject changed by less than 0.001 for either method. Neither met the improvement rule.
-
-The old L1 test kept all 50. This test really removed half the features, so the conclusion is stronger: these two 25-feature rankings hurt new-subject performance. This does not rule out every possible subset.
-
-Tree kept all relative-MAV and RMS values, plus five waveform-length values. It dropped all variance and MNF values. L1 selected a different, less consistent set across folds. The stability plot shows those choices; it does not prove which removed feature caused the loss.
-
-Completed 345 classifier fits: five subject folds and 110 within-subject folds per setting. Every setting used the same folds and scored windows. The fresh all-50 predictions exactly match the previous baseline. Calibration scoring uses 47,810 windows; within-subject and all-window scoring use 60,182. All-window scoring includes calibration windows and is not pure Calibration. No S23–S27 data was used.
-
-The notebook trains, plots and saves this comparison itself. An earlier attempt was interrupted; the completed run saves each setting as it finishes. Window length remains a later task.
-
-Before running, we fixed the three settings and the rule: gain at least 0.005 all-window new-subject mean macro-F1, with within-subject loss no greater than 0.005. L1 uses C=0.1 with a top-25 ranking cap; this is different from keeping every nonzero L1 coefficient. Selectors fit inside training folds. All 50 features are calculated before selecting columns.
-
-For later: compare 200 versus 300 ms with the current RMS pipeline; not run here.
-
-## Earlier comparison: 50 versus 52 features
-
-Added the strongest ring-channel share and the sum of squared ring shares. Both use only channels 1–8 after RMS scaling. The original 50 features stay unchanged, including channels 9–10. The extra summaries describe concentration without depending on channel order. The full classifier still uses channel identity through its original features.
-
-Compared exactly these two versions on 2026-11-20. Kept normalisation, features already selected, 200 ms windows, 150 ms step, no smoothing, no selector, original channel order, balanced weights, 200 trees and seed 0 fixed. Before running, the choice rule was an all-window new-subject gain of at least 0.005, with a within-subject loss no greater than 0.005. S2 and weak-gesture recall were checks, not separate selection rules.
-
-| Features | Within-subject: training-fold RMS | New-subject: Calibration | New-subject: calibration rule, all windows |
-|---|---:|---:|---:|
-| 50 | 0.809 ± 0.047 | 0.255 ± 0.064 | 0.256 ± 0.064 |
-| 52 | 0.809 ± 0.047 | 0.254 ± 0.065 | 0.255 ± 0.065 |
-
-Mean ± SD is across 22 subjects. Within-subject and all-window new-subject scoring use 60,182 windows. Calibration scoring uses 47,810 windows, with repetitions 1–2 excluded from that score. All-window scoring includes those calibration windows and matches the final test; it is not pure Calibration.
-
-Keep **50 features**. The summaries did not meet the improvement rule.
-
-All-window new-subject mean change: **-0.0010**; 9 people higher, 13 lower. Within-subject change: **-0.0005**. Separate Calibration mean change: **-0.0011**.
-
-| Check: new-subject Calibration | 50 features | 52 features |
-|---|---:|---:|
-| S2 macro-F1 | 0.059 | 0.060 |
-| g09 recall, mean across subjects | 0.097 | 0.097 |
-| g12 recall, mean across subjects | 0.082 | 0.081 |
-
-Both settings completed 115 fits. The original run also checked the training inputs and reproduced #35's baseline predictions exactly. These summaries need no gesture labels. The labelled alignment idea was not run. No hold-out data was used.
-
-To reproduce this comparison, use the notebook cells. They train the models, print the scores and weak-gesture checks, draw both figures, and save JSON results plus compressed prediction arrays. No temporary scripts or precomputed results are inputs. A fresh IPython replay trained both versions from the notebook cells and reproduced every prediction. All 85 code cells also passed a syntax check.
-
-## Earlier comparison: four imbalance options
-
-The new options are `balanced_subsample` (weights recalculated per tree) and `resample` (duplicate examples from smaller classes during training). The earlier two-option result did not rule these out. Some within-subject folds have more uneven counts than the overall dataset.
-
-The four options were compared under the same updated protocol. Keep RMS, relative MAV, current MNF, all 50 features, 200 ms windows, 150 ms step, original channel order, no extra smoothing, 200 trees and seed 0 fixed. Keep balanced unless another option gains at least 0.005 mean Calibration macro-F1 and loses no more than 0.005 within-subject. This is a practical rule, not a significance test. All-window scores are reported separately for the final-test estimate.
-
-Completed on 2026-11-20: all 460 fits, with matching folds, scored windows and training features before imbalance handling.
-
-| Method | Within-subject: training-fold RMS | New-subject: Calibration | New-subject: calibration rule, all windows |
-|---|---:|---:|---:|
-| Balanced weights | 0.809 ± 0.047 | 0.255 ± 0.064 | 0.256 ± 0.064 |
-| No weights | 0.809 ± 0.047 | 0.260 ± 0.065 | 0.260 ± 0.065 |
-| Weights per tree | 0.809 ± 0.046 | 0.254 ± 0.064 | 0.256 ± 0.064 |
-| Duplicate smaller classes | 0.809 ± 0.046 | 0.256 ± 0.063 | 0.256 ± 0.064 |
-
-Mean ± SD is across 22 subjects. Within-subject and all-window new-subject scores use 60,182 windows; Calibration scores use 47,810, excluding 12,372 calibration windows.
-
-Keep **balanced weights**. None of the other options met the improvement rule. No weights had the highest Calibration mean, but its unrounded gain was 0.0042, below the declared 0.005 cutoff.
-
-- No weights: Calibration mean change +0.0042; 15 subjects higher, 7 lower. Within-subject change -0.0000.
-- Weights per tree: Calibration mean change -0.0016; 10 subjects higher, 12 lower. Within-subject change +0.0001.
-- Duplicate smaller classes: Calibration mean change +0.0010; 12 subjects higher, 10 lower. Within-subject change -0.0004.
-
-These are offline, simulated-calibration development scores. All-window scoring includes calibration windows and matches the final test. The calibration-only column is a separate number. The old #33–34 scores used fewer classifier-training windows and a different within-subject RMS fit, so do not use them to measure the effect of the new imbalance options.
-
-## Experiment log
-
-Scores are mean macro-F1 across people, with SD and range. Changes use the unrounded scores, so they may differ from subtracting the rounded means.
-
-Compare each proposed change with the current best pipeline on the same data, folds and scoring windows. Keep rejected trials in the log. In the decision column, ‘kept’ means the change carried forward. Reference runs and repeats use ‘n/a’. Some older tests include extra comparisons to show the effect of changing one setting.
-
-The code-version column records the base commit where the notebook edits were uncommitted. When one commit covers several runs, name the notebook cell or configuration for each row.
+Earlier base commit IDs refer to the development state recorded at the time.
 
 | # | Date | What changed | Scores | Compared with the reference | Better than previous? | What we chose | Code version |
 |---|---|---|---|---|---|---|---|
@@ -373,259 +108,61 @@ The code-version column records the base commit where the notebook edits were un
 | 61 | 2026-11-21 | Weak shifts with 50 features and copy weight 0.1, S1–S22. Same folds and windows as #41. Notebook: `run_rise_shift('Weak shifts', rise_fall=False)`. | Within-subject mean 0.807 (SD 0.047, range 0.722–0.888); new-subject Calibration mean 0.261 (SD 0.044, range 0.194–0.361); new-subject calibration rule, all windows mean 0.262 (SD 0.043, range 0.192–0.357). | Vs #41: all-window +0.0055, within −0.0021. Calibration bottom five 0.175 → 0.212. | yes | Kept as the preferred development candidate for the follow-up. Final freeze pending. | Base `f3aabc1`; changes uncommitted |
 | 62 | 2026-11-21 | Weak shifts with 60 features, moving rise/fall with each channel. Same folds and windows as #41, #59 and #61. Notebook: `run_rise_shift('Rise/fall + weak shifts', rise_fall=True)`. | Within-subject mean 0.808 (SD 0.048, range 0.719–0.887); new-subject Calibration mean 0.262 (SD 0.044, range 0.209–0.358); new-subject calibration rule, all windows mean 0.262 (SD 0.043, range 0.209–0.355). | Vs #41: all-window +0.0059, within −0.0014. Adds +0.0004 all-window relative to #61. | no | not kept: only +0.0004 on top of weak shifts alone (#61). | Base `f3aabc1`; changes uncommitted |
 | 63 | 2026-11-21 | Tree top 25 of 60 with rise/fall and weak shifts, S1–S22. Selector fit on original training rows; same windows and folds as #62. Notebook: `emg-rise-shift-top25-run`. | Within-subject mean 0.805 (SD 0.046, range 0.716–0.883); new-subject Calibration mean 0.242 (SD 0.043, range 0.179–0.345); new-subject calibration rule, all windows mean 0.243 (SD 0.044, range 0.174–0.345). | Vs #62: all-window −0.0188; within −0.0033. All rise/fall features dropped. Vs preferred #61: all-window −0.0184; within −0.0026. | no | not kept: selection lowered both means and dropped all rise/fall features. | Base `f3aabc1`; changes uncommitted |
-| 64 | 2026-11-30 | Replace the weak-shift forest with a balanced linear SVM (C=1, seed 0). Same S1–S22 folds, windows, 50 features and training shifts. Notebook: `emg-linear-svm-compare`. | Within-subject mean 0.744 (SD 0.051, range 0.634–0.834); new-subject Calibration mean 0.252 (SD 0.058, range 0.092–0.357); new-subject calibration rule, all windows mean 0.252 (SD 0.056, range 0.092–0.344). | Vs #61: all-window −0.0096; within −0.0634. Calibration S2: 0.204 → 0.092. | no | not kept: all three means fell. Keep the weak-shift forest. | Base `f720c04`; changes uncommitted |
+| 64 | 2026-11-30 | Replace the weak-shift forest with a balanced linear SVM (C=1, seed 0). Same S1–S22 folds, windows, 50 features and training shifts. Notebook: `emg-linear-svm-compare`. | Within-subject mean 0.744 (SD 0.051, range 0.634–0.834); new-subject Calibration mean 0.252 (SD 0.058, range 0.092–0.357); new-subject calibration rule, all windows mean 0.252 (SD 0.056, range 0.092–0.344). | Vs #61: all-window −0.0096; within −0.0634. Calibration S2: 0.204 → 0.092. | no | not kept: all three means fell. Keep the weak-shift forest. | [`a3608cf`](https://github.com/Vbarnabas/CM2013/commit/a3608cf63aed90063c88f061bd25535666bdd7b0) |
 
-## Decision after the shift and feature tests — 2026-11-21
+Full plans, plots and notes: [Barnabas's log at `a3608cf`](https://github.com/Vbarnabas/CM2013/blob/a3608cf63aed90063c88f061bd25535666bdd7b0/RESULTS.md).
 
-For the final pipeline review, prefer **weak training shifts with all 50 original features** (#61). Against our unshifted pipeline (#41), weak shifts gained **0.0055** on all-window new-subject macro-F1 and lost **0.0021** within-subject. The new-subject Calibration bottom-five mean rose from **0.175 to 0.212**, though the mean gain disappeared in a sensitivity check excluding S2.
+</details>
 
-Rise/fall added only **0.0004** on top of weak shifts (#62). The tree top-25 version (#63) lowered the all-window mean by **0.0188** and dropped all rise/fall features. Use balanced class weights and the existing RMS rule with the preferred candidate. The final freeze and expected-score registration are separate steps.
+<details>
+<summary>Haripriya's trials (H26–H35)</summary>
 
-## Choices in brief
 
-| Part | What we kept | Why |
-|---|---|---|
-| Extra smoothing | None | Moving averages did not help. Savitzky–Golay gave a small gain on new subjects but a small loss within subjects. |
-| Window length | 200 ms | 300 ms scored higher, but we have not checked how it responds when gestures change. |
-| Channel scaling | Calibration RMS | The 22-subject check improved new-subject scores for 21 of 22 people. |
-| Channel alignment | Original order | The g01-based shift lowered the new-subject mean with and without RMS scaling. |
-| Feature extraction | Relative MAV plus the other four features | Both means rose, with the same 50 features and no extra calibration. |
-| Mean frequency | Current FFT version | The power-based replacement did not improve scores. |
-| Feature selection | All 50 features | Tree top-25 lowered new-subject performance with and without weak shifts. L1 initially kept all 50 in new-subject mode, and forcing it to keep 25 lowered the score. |
-| Imbalance handling | `balanced` | Four-option comparison under the updated protocol; Keep balanced weights. None of the other options met the improvement rule. No weights had the highest Calibration mean, but its unrounded gain was 0.0042, below the declared 0.005 cutoff. |
-| Gesture onset | Keep all windows | Removing onset windows from training lowered within-subject performance. |
+These runs use the earlier S1–S22 Calibration protocol. Training and scoring use repetitions 3–10. H35 deliberately leaks groups as a demonstration.
 
-## What happened in each test
+| # | Date | What changed | Scores | Compared with the reference | Better than previous? | What we chose | Code version |
+|---|---|---|---|---|---|---|---|
+| H26 | 2026-11-19 | Matched reference for the wavelet test: current 50 features (absolute MAV, MNF); RMS from repetitions 1–2; S1–S22, E1, repetitions 3–10. | (Calibration setting) Within-subject (repetition split): mean 0.812 (SD 0.049, range 0.705–0.899); New-subject (5-fold subject GroupKFold; separate target calibration): mean 0.248 (SD 0.062, range 0.068–0.364). Across 22 subjects, 47,810 scoring windows. | Reproduces iteration 23 exactly: identical features and identical per-subject scores in both modes. | n/a | Matched reference for H27–H28; kept as the final feature set by the declared rule. | [`04e6d77`](https://github.com/Vbarnabas/CM2013/commit/04e6d77840578df34e540c32c823d75181ad13c7), Current features |
+| H27 | 2026-11-19 | Replace ten MAV features with channel MAV / total MAV per window (as iteration 21), now on S1–S22 with RMS. | (Calibration setting) Within-subject (repetition split): mean 0.830 (SD 0.047, range 0.737–0.910); New-subject (5-fold subject GroupKFold; separate target calibration): mean 0.248 (SD 0.068, range 0.063–0.370). Across 22 subjects, 47,810 scoring windows. | Vs matched reference H26: within +0.018 (21 of 22 improved); new −0.0003 (13 of 22 improved). | no | Not kept: the declared rule drops relative MAV if it lowers the new-subject mean. The drop is far below the subject SD (inconclusive). | [`04e6d77`](https://github.com/Vbarnabas/CM2013/commit/04e6d77840578df34e540c32c823d75181ad13c7), Relative MAV |
+| H28 | 2026-11-19 | Relative MAV plus wavelet: replace ten MNF features with Haar band shares (D1, D2, A2 per channel); 70 features; S1–S22, E1. | (Calibration setting) Within-subject (repetition split): mean 0.827 (SD 0.047, range 0.732–0.909); New-subject (5-fold subject GroupKFold; separate target calibration): mean 0.251 (SD 0.065, range 0.063–0.363). Across 22 subjects, 47,810 scoring windows. | Vs relative MAV H27: within −0.002 (7 of 22 improved); new +0.003 (11 of 22 improved). | no | Not adopted: improved 11 of 22 subjects (rule needed 12); the gain is far below the subject SD. | [`04e6d77`](https://github.com/Vbarnabas/CM2013/commit/04e6d77840578df34e540c32c823d75181ad13c7), Relative MAV + wavelet |
+| H29 | 2026-11-20 | Final pipeline (A), seed 0: current 50 features, balanced weights, no selection; RMS from repetitions 1–2; S1–S22, E1, repetitions 3–10. | (Calibration setting) Within-subject (repetition split): mean 0.812 (SD 0.049, range 0.705–0.899); New-subject (5-fold subject GroupKFold; separate target calibration): mean 0.248 (SD 0.062, range 0.068–0.364). Across 22 subjects, 47,810 scoring windows. | Reproduces H26 exactly: identical features and identical per-subject scores. | n/a | Matched reference for H30–H35. | [`794fb42`](https://github.com/Vbarnabas/CM2013/commit/794fb42e99e956c9776d696edfda1781eea7b02f), A |
+| H30 | 2026-11-20 | Setting B: as A with seed 1; measures seed noise. | (Calibration setting) Within-subject (repetition split): mean 0.811 (SD 0.049, range 0.710–0.901); New-subject (5-fold subject GroupKFold; separate target calibration): mean 0.249 (SD 0.061, range 0.064–0.359). Across 22 subjects, 47,810 scoring windows. | Vs A: within −0.0005; new +0.0009. Seed noise only. | n/a | Used for the seed range. | [`794fb42`](https://github.com/Vbarnabas/CM2013/commit/794fb42e99e956c9776d696edfda1781eea7b02f), B |
+| H31 | 2026-11-20 | Setting C: as A with seed 2; measures seed noise. | (Calibration setting) Within-subject (repetition split): mean 0.812 (SD 0.049, range 0.716–0.898); New-subject (5-fold subject GroupKFold; separate target calibration): mean 0.248 (SD 0.062, range 0.064–0.360). Across 22 subjects, 47,810 scoring windows. | Vs A: within −0.0001; new −0.0001. Seed noise only. | n/a | Seed range (A–C): 0.0005 within, 0.0010 new-subject. | [`794fb42`](https://github.com/Vbarnabas/CM2013/commit/794fb42e99e956c9776d696edfda1781eea7b02f), C |
+| H32 | 2026-11-20 | Setting D: as A with `imbalance="none"` (no class weights). | (Calibration setting) Within-subject (repetition split): mean 0.811 (SD 0.048, range 0.719–0.896); New-subject (5-fold subject GroupKFold; separate target calibration): mean 0.249 (SD 0.062, range 0.068–0.352). Across 22 subjects, 47,810 scoring windows. | Vs A: within −0.0007 (11 of 22 improved); new +0.0013 (13 of 22 improved). Just above the seed range (0.0010). | yes (branch rule) | Adopted by the declared rule; the gain is practically negligible (much smaller than the subject SD). | [`794fb42`](https://github.com/Vbarnabas/CM2013/commit/794fb42e99e956c9776d696edfda1781eea7b02f), D |
+| H33 | 2026-11-20 | Setting E: as A with `select="anova"`, `select_k=25`, fitted inside each training fold. | (Calibration setting) Within-subject (repetition split): mean 0.801 (SD 0.056, range 0.682–0.892); New-subject (5-fold subject GroupKFold; separate target calibration): mean 0.232 (SD 0.058, range 0.072–0.339). Across 22 subjects, 47,810 scoring windows. | Vs A: within −0.011 (3 of 22 improved); new −0.016 (4 of 22 improved). | no | Not adopted: both means fell. Keep all features. | [`794fb42`](https://github.com/Vbarnabas/CM2013/commit/794fb42e99e956c9776d696edfda1781eea7b02f), E |
+| H34 | 2026-11-20 | Setting F: as A plus 45 channel correlations (Pearson, each channel pair, per window); 95 features. | (Calibration setting) Within-subject (repetition split): mean 0.808 (SD 0.051, range 0.703–0.900); New-subject (5-fold subject GroupKFold; separate target calibration): mean 0.253 (SD 0.064, range 0.054–0.373). Across 22 subjects, 47,810 scoring windows. | Vs A: within −0.004 (6 of 22 improved); new +0.005 (15 of 22 improved). Above the seed range. | yes (branch rule) | Adopted by the declared rule; the gain is practically negligible (much smaller than the subject SD). Within-subject fell slightly. | [`794fb42`](https://github.com/Vbarnabas/CM2013/commit/794fb42e99e956c9776d696edfda1781eea7b02f), F |
+| H35 | 2026-11-20 | Leak demonstration: same features and classifier as A, seed 0, random stratified 5-fold split of windows ignoring subjects and repetitions. | Leaky random split, not a valid estimate (Calibration-setting features): macro-F1 0.839 pooled; subject mean 0.838 (SD 0.051, range 0.754–0.932). Across 22 subjects, 47,810 scoring windows. | Vs A: +0.026 over within-subject, +0.589 over new-subject. As predicted before running. | n/a | Not a result: shows how much a leaky split inflates the score. | [`794fb42`](https://github.com/Vbarnabas/CM2013/commit/794fb42e99e956c9776d696edfda1781eea7b02f), leak demo |
 
-### Smoothing — 2026-10-15 and 2026-11-04, #2–10
+Plans, seed checks and diagnostics: [Haripriya's log at `794fb42`](https://github.com/Vbarnabas/CM2013/blob/794fb42e99e956c9776d696edfda1781eea7b02f/RESULTS.md).
 
-We first compared no smoothing with past-only moving averages of 3 and 5 samples: 30 and 50 ms at 100 Hz (`smooth_samples=1, 3, 5`). Those S1–S5 runs are #2–4. The largest new-subject gain was only +0.004, while within-subject scores fell. We kept the original envelope.
+</details>
 
-We then switched to the supplied `adapter.denoise()` helper, as requested, and repeated the same widths on S1–S5 (#5–7, 13,875 windows). Its moving average uses samples on both sides and pads with zeros. The earlier filter used only current/past samples and did not pad with zeros, so these are different implementations. The helper did not improve the results either.
+<details>
+<summary>Marissa's trials (M1–M9)</summary>
 
-On S1–S22 we compared the original envelope, a 5-sample moving average, and Savitzky–Golay with `win=5`, `savgol_order=2` (#8–10, 60,182 windows). Moving average lowered both means. Savitzky–Golay changed the new-subject mean (No calibration) from 0.176 to 0.179 and the within-subject mean from 0.795 to 0.792. We kept no extra smoothing.
 
-The moving average lowers edge values because of zero padding. Savitzky–Golay uses nearest-value padding and produced 0.0079% negative channel samples; we left those outputs as returned. Both helper filters use later samples within the window. These runs do not measure live-controller delay.
+Logged on 2026-11-21 in [Marissa's results at `cf5cbf3`](https://github.com/Vbarnabas/CM2013/blob/cf5cbf3d6ee739824a84243d60d4ae3b57520822/RESULTS.md) and saved experiment reports. Multi-subject scores are mean macro-F1 ± SD. LOSO holds out one subject at a time.
 
-The tested settings were written down before each comparison. The current notebook uses `DenoiseEMGTrack` and `smoothing_configs`; it moves time to the last axis for the helper and moves it back afterwards. Only `preprocess`, `broadband`, `win` and `savgol_order` are registered. No extra widths, Gaussian smoothing or clipping steps were tried.
+| # | Test | New-subject setting | Macro-F1 | Decision | Evidence |
+|---|---|---|---|---|---|
+| M1 | Sorted ring activation and a pooled channels 9–10 feature | No calibration, S1–S10 LOSO | original 0.154 ± 0.065; invariant only 0.096 ± 0.020; combined 0.152 ± 0.054 | No. Both variants lowered the mean. | [Data and settings](https://github.com/Vbarnabas/CM2013/blob/cf5cbf3d6ee739824a84243d60d4ae3b57520822/outputs/code/emg_channel_invariant_loso_s1_s10.json) |
+| M2 | Relative vs absolute MAV, S10 case | No calibration, train S1–S9, score S10 | Absolute 0.144; relative 0.138 | No. S10 scored lower. | [Data and settings](https://github.com/Vbarnabas/CM2013/blob/cf5cbf3d6ee739824a84243d60d4ae3b57520822/outputs/code/emg_relative_mav_zero_shot_s10.json) |
+| M3 | Relative vs absolute MAV | No calibration, S1–S10 LOSO | absolute 0.154 ± 0.065; relative 0.162 ± 0.048 | No zero-calibration default change. Six of ten improved. | [Data and settings](https://github.com/Vbarnabas/CM2013/blob/cf5cbf3d6ee739824a84243d60d4ae3b57520822/outputs/code/emg_relative_mav_zero_shot_loso_s1_s10.json) |
+| M4 | Ten envelope slopes | No calibration, S1–S10 LOSO | reference 0.154 ± 0.065; slopes 0.160 ± 0.067 | No. Exploratory gain, seven of ten improved. | [Data and settings](https://github.com/Vbarnabas/CM2013/blob/cf5cbf3d6ee739824a84243d60d4ae3b57520822/outputs/code/emg_window_slope_zero_shot_loso_s1_s10.json) |
+| M5 | Peak rise and half-height width | Calibration, S1–S10 LOSO | reference 0.192 ± 0.063; rise 0.190 ± 0.062; width 0.198 ± 0.061 | No. Width helped seven of ten, but 58–67% of widths hit a window edge. | [Data and settings](https://github.com/Vbarnabas/CM2013/blob/cf5cbf3d6ee739824a84243d60d4ae3b57520822/outputs/code/emg_peak_rise_width_calibrated_loso_s1_s10.json) |
+| M6 | Slope and width, each alone and together | Calibration, S1–S10 LOSO | reference 0.192 ± 0.063; slope 0.192 ± 0.053; width 0.198 ± 0.061; both 0.193 ± 0.063 | No. Width alone gained 0.0054. The combination gained 0.0009. | [Data and settings](https://github.com/Vbarnabas/CM2013/blob/cf5cbf3d6ee739824a84243d60d4ae3b57520822/outputs/code/emg_transition_features_calibrated_loso_s1_s10.json) |
+| M7 | Slope and width, S11 case | No calibration, train S1–S10, score S11 | reference 0.167; slope 0.169; width 0.159; both 0.176 | No. Width alone lost ground. One subject, no across-subject SD. | [Data and settings](https://github.com/Vbarnabas/CM2013/blob/cf5cbf3d6ee739824a84243d60d4ae3b57520822/outputs/code/emg_transition_features_s11_zero_shot.json) |
+| M8 | Slope and width, S11 case | Calibration, train S1–S10, score S11 | reference 0.215; slope 0.225; width 0.212; both 0.212 | No. Width alone lost ground. One subject, no across-subject SD. | [Data and settings](https://github.com/Vbarnabas/CM2013/blob/cf5cbf3d6ee739824a84243d60d4ae3b57520822/outputs/code/emg_transition_features_s11_heldout.json) |
+| M9 | Five classifiers on the 50 features | Calibration, S1–S10 LOSO | forest 0.192 ± 0.063; logistic regression 0.188 ± 0.072; linear SVM 0.202 ± 0.067; k-NN 0.157 ± 0.034; boosting 0.176 ± 0.058 | SVM gained 0.0097 on this set but hurt S2. Retested with weak shifts in #64 and not kept. | [Data and settings](https://github.com/Vbarnabas/CM2013/blob/cf5cbf3d6ee739824a84243d60d4ae3b57520822/outputs/code/emg_classifiers_loso_s1_s10.json) |
 
-### Window length — 2026-11-04, #11–13
+Additional runs and figures: [Marissa's experiment archive](https://github.com/Vbarnabas/CM2013/tree/cf5cbf3d6ee739824a84243d60d4ae3b57520822/outputs/code), including [wavelets](https://github.com/Vbarnabas/CM2013/blob/cf5cbf3d6ee739824a84243d60d4ae3b57520822/outputs/code/emg_dwt_window_comparison_loso_s1_s10.json), [PSD](https://github.com/Vbarnabas/CM2013/blob/cf5cbf3d6ee739824a84243d60d4ae3b57520822/outputs/code/emg_psd_feature_comparison_loso_s1_s10.json) and [feature selection](https://github.com/Vbarnabas/CM2013/blob/cf5cbf3d6ee739824a84243d60d4ae3b57520822/outputs/code/emg_feature_selection_comparison_s1_s10.json).
 
-We compared 100, 200 and 300 ms on 22 subjects, keeping the 150 ms step. Each method used the same 58,446 prediction times: load valid 300 ms slices, then take their last 10, 20 or 30 samples.
-
-300 ms scored highest: 0.810 within-subject and 0.188 new-subject (No calibration). At 200 ms those scores were 0.798 and 0.184 (No calibration); at 100 ms they were 0.775 and 0.181 (No calibration). We kept 200 ms because the small new-subject gain did not settle the response-time trade-off. We did not test gesture-change response.
-
-The common slices leave out some boundary windows that shorter windows could use. Also, a 100 ms window with a 150 ms step leaves 50 ms gaps. Keep `window_subject_count=22` to reproduce this run. Setting it to 10 is an option for a later test; no ten-subject window test was run here.
-
-### RMS scaling — 2026-11-10, #14–15 and #22–23
-
-For each person, we calculated ten channel RMS values from repetitions 1–2, then divided their scoring signals by those values. Gesture labels were not used to calculate the scales. A zero scale would use 1; none occurred in these runs. The calculation uses the loaded overlapping windows, so overlapping samples count more than once.
-
-On S1–S10, the new-subject mean rose from 0.156 (No calibration) to 0.188 (Calibration), a gain of 0.032. Eight people improved; S4 and S8 scored lower. Within-subject predictions were identical. There were 5,773 calibration windows and 21,802 scoring windows.
-
-On S1–S22, the new-subject mean rose from 0.186 (No calibration) to 0.248 (Calibration), a gain of 0.062. It helped 21 of 22 people. The median gain was 0.072 and the largest was 0.106. Only S8 fell, from 0.224 (No calibration) to 0.213 (Calibration). Within-subject predictions were again identical. There were 12,372 calibration and 47,810 scoring windows: 60,182 total. We made RMS scaling the default.
-
-These two gain sizes are not directly comparable: the larger test uses five subject folds and more training people. Even the original ten people gained 0.061 on average in that larger run, compared with 0.032 under ten-subject LOSO. This test used absolute MAV; the later weighting test uses relative MAV and answers a different question.
-
-### Channel alignment — 2026-11-10, #16–19
-
-We used known g01 calibration repetitions 1–2 to find the strongest channel among channels 1–8. We rotated those channels so the strongest one came first, then used that same rotation for all gestures. Channels 9–10 stayed fixed, following the [DB1 electrode layout](https://ninapro.hevs.ch/instructions/DB1.html).
-
-With RMS scaling, new-subject mean fell from 0.188 (Calibration) to 0.160 (Calibration with supervised alignment). Three people improved and seven fell. The worst new-subject score rose from 0.074 (Calibration) to 0.112 (Calibration with supervised alignment), but the average loss was 0.028. The within-subject gain was only 0.001; changing column order also changes a forest's random feature choices.
-
-We tried the same rule without RMS scaling. New-subject mean fell from 0.156 (No calibration) to 0.139 (Calibration with supervised alignment), a loss of 0.018. Five people improved and five fell; within-subject mean changed by −0.00019. Removing RMS changed the chosen shift for 9 of 10 people but did not make the rule useful.
-
-The g01 peak matched between the two calibration repetitions for only 5 of 10 people with RMS and 4 of 10 without it. We kept the original channel order. This rejects this particular rule, not every possible alignment method. No other reference gesture or rotation was searched. This was supervised calibration because selecting g01 used gesture labels. It is a CV-only experiment under the new guidance and cannot be used for hold-out normalisation. It was rejected.
-
-### Relative MAV — 2026-11-10, #20–21
-
-We replaced each channel's MAV with its MAV divided by total MAV across all ten channels in that window. RMS, waveform length, variance and MNF stayed unchanged: 50 features in both versions. Zero-activity windows get zero shares.
-
-Within-subject mean rose from 0.812 to 0.826; the unrounded change was +0.013. New-subject mean (Calibration) rose from 0.188 to 0.194, a change of +0.006. Nine people improved within-subject and one fell; six improved new-subject and four fell.
-
-We kept relative MAV. The gain on new subjects is small, but it describes the distribution of activity across channels and needs no extra recordings or calibration. We first marked it as an option, then chose it after reviewing #21; that decision did not add another test.
-
-### Gesture onset — 2026-11-13, #24–25
-
-On S1–S5, without RMS scaling, we removed the first 2 windows of each repetition from training: about 350 ms, 1,200 windows total. Both methods still scored all 13,875 windows, including gesture starts.
-
-Within-subject mean fell from 0.786 to 0.777, with all five people lower. New-subject mean (No calibration) rose from 0.160 to 0.166, with all five higher. The unrounded changes were −0.009 and +0.007. We kept all windows because the new-subject gain came with a within-subject loss. This was not a test of the current 22-subject RMS pipeline.
-
-Gesture starts were difficult: 0.687 ± 0.133 within-subject and 0.108 ± 0.039 new-subject (No calibration), near the 0.083 uniform-guessing reference. Scoring only steady windows raised the baseline to 0.794 within-subject / 0.163 new-subject (No calibration) because it left out difficult cases, not because the model improved.
-
-### Mean frequency — 2026-11-19, #26–27
-
-We changed only the ten MNF values, keeping RMS scaling and relative MAV. The original uses FFT magnitude. The replacement uses power from `scipy.signal.periodogram`: all 20 samples, a boxcar window, mean removal, one-sided output and density scaling. Mean frequency is `sum(frequency * power) / sum(power)`. Both versions have 50 features.
-
-The power-based version changed within-subject mean by −0.0003 and new-subject mean by −0.0053. Four new subjects improved and six fell. We kept the original MNF.
-
-The replacement also sets flat channels to 0 Hz. The original adds `1e-12` to every frequency bin, which gives a flat channel about 25 Hz. That value is an artifact, not muscle activity. Keeping the original version does not make that artifact meaningful. With 20 samples at 100 Hz, the frequency spacing is 5 Hz; these are envelope frequencies, not raw-EMG frequencies.
-
-### Feature selection — 2026-11-19, #28–30
-
-We compared all 50 features, tree selection, and L1 selection at `C=0.1`. Tree used 100 trees and the median importance cutoff. The menu's “lasso” option is actually a scaled L1 linear SVM: `dual=False`, `max_iter=50000`, importance threshold `1e-5`. Both selectors were fitted inside each training fold. They ignore `select_k`.
-
-Tree kept 25 features. Within-subject mean fell by 0.0019 and new-subject mean by 0.0121. Seven of ten new subjects scored lower. Its worst new-subject score (Calibration) improved from 0.086 to 0.101, but most people lost performance. In every new-subject fold it kept all relative-MAV and RMS features, added five waveform-length features, and dropped variance/MNF.
-
-L1 kept all 50 features in every new-subject fold, giving identical predictions to the reference. Within-subject it kept 47–50, averaging 49.22, and raised the mean by only 0.0004: six people improved, two fell and two were unchanged. We kept all 50 without a selector. This only tests those fixed settings; we did not search other cutoffs or C values. All 50 values were still calculated before either selector ran.
-
-The earlier five-subject check in #1 also kept all features: ANOVA with k=25 changed new-subject mean (No calibration) from 0.161 to 0.132, while L1 C=0.1 kept 46–50 and matched the original predictions. That used the older features and is separate from #28–30.
-
-Using all extracted features is a valid choice in the literature too. [Atzori et al. (2014)](https://pmc.ncbi.nlm.nih.gov/articles/PMC4421935/) obtained their best DB1 result with a random forest and the full combined feature set. [Ullah et al. (2020)](https://arxiv.org/html/2002.00461v4) found accuracy/computation trade-offs between feature combinations on DB2/DB3. Those are different setups. Our reason for keeping all 50 is the comparison above, not a claim that selection never helps EMG.
-
-### Class weights — 2026-11-19, #31–34
-
-On S1–S10, class counts ranged from 1,641 to 2,053 windows, a ratio of 1.25. Training-fold ratios were 1.21–1.34 for new-subject and 1.40–2.01 within-subject. Balanced weights give less frequent training gestures more weight; no samples are added. The weights use each training fold's counts, not counts from the whole dataset. The [scikit-learn documentation](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestClassifier.html) gives the calculation: `n_train / (12 * class_training_count)`.
-
-On ten subjects, balanced weights scored slightly higher: +0.0016 within-subject and +0.0021 new-subject. Six people preferred weights within-subject; five preferred each setting new-subject. For the three least frequent gestures, g09/g04/g11, mean new-subject recall (Calibration) was 0.253 with weights and 0.243 without. Within-subject it was 0.792 vs 0.789. The largest class, g03, had 0.019 higher new-subject recall without weights.
-
-We repeated the comparison on all 22 people. Counts ranged from 3,667 to 4,502, ratio 1.23. Training-fold ratios were 1.21–1.27 new-subject and 1.40–2.69 within-subject. The old #33–34 results were close and mixed: balanced was +0.0020 within-subject, helping 14 people; no weights was +0.0014 new-subject, helping 12. Worst new-subject scores (Calibration) were 0.066 with weights and 0.060 without; best scores were 0.358 and 0.369.
-
-The larger pool's three least frequent gestures were g11 (3,667), g10 (3,674) and g09 (3,741). Their mean new-subject recall (Calibration) was nearly tied: 0.2180 with weights vs 0.2168 without. Within-subject it was 0.8118 vs 0.8040. Weighting helped g11 on new subjects; no weights helped g09/g10. These are different gestures from the three least frequent ones in the ten-subject pool.
-
-We kept balanced weights, as planned if the larger result was close or mixed. The ten-subject new-subject advantage did not repeat. No weighting is also reasonable here. Those historical runs did not try other settings. The new four-option run adds resampling and per-tree weights; SMOTE and ADASYN remain untested.
-
-## S2 calibration check — 2026-11-20
-
-This is a signal inspection, not a new model experiment. In the current **new-subject Calibration** result (#35), S2 has macro-F1 **0.059** versus the **0.255** mean. We compared only repetition-1–2 signals from S2 with all other 21 development subjects. Gesture labels, scoring repetitions and S23–S27 were not used.
-
-**Channel 7 is the main lead.**
-
-| Channel 7 check | S2 | Other 21 subjects |
-|---|---:|---:|
-| Raw calibration RMS, DB1 envelope units | 0.0555 | 0.1030–2.2899 |
-| Flat 200 ms calibration windows | 21.9% | Maximum 12.0% |
-| Median window MAV share after RMS scaling | 3.2% | 5.6–14.8% |
-| Peak / calibration RMS | 5.90 | 2.04–7.13 |
-
-Channel 7's raw RMS is about 8% of the other-subject median. It is weak in both calibration repetitions: repetition 2 / repetition 1 RMS is 0.83. RMS scaling does not remove its low typical relative activity. Channel 2 instead has a higher median MAV share after scaling: 14.9% versus 1.4–13.2% in the others.
-
-S2's median channel RMS lies inside the other-subject range. Its repetition-2 / repetition-1 ratios across channels are 0.80–1.16, inside the overall other-subject range of 0.56–1.83. Channel 8's ratio, 0.80, is slightly below the other subjects' channel-8 range, 0.86–1.83. This does not show an extreme overall calibration-repeat change. The channel-7 peak ratio is also within the others' range, so we have not established a spike artifact.
-
-The useful lead is low, intermittent channel-7 activity, rather than a simple overall scale difference. It does not prove electrode failure or explain S2's score by itself. The channel is not completely dead, and a quiet, quantised envelope can contain flat windows. Activity, gesture durations, anatomy, placement and contact can all affect these unlabelled comparisons.
-
-Keep the pipeline unchanged. Do not drop or rotate a channel just for S2. Any follow-up fix needs its own comparison across all 22 subjects. No new model fits were run and `EXPECTED_SCORE.md` is unchanged.
-
-The notebook has the code and a four-panel plot. Each box compares one statistic per other subject, so longer recordings do not get more weight across subjects. RMS uses the same overlapping-window weighting as the pipeline. Replacing every scoring signal with NaN and changing all gesture labels left every inspection statistic identical; RMS also matched the current pipeline helper exactly.
-
-## g09, g12 and g11 plots — 2026-11-20
-
-Added the plots to the notebook. The channel plot compares S2 with the other 21 subjects. It uses the model's relative MAV after RMS scaling: take the median for each calibration repetition, then average the two. The shading shows the middle 50% across other subjects, not a confidence interval.
-
-Two more figures show the complete movements for S1, S2 and S3, with repetitions 1 and 2 separate. They use original MAT samples, the same colour scale and elapsed seconds. Overlapping windows are not stitched together, and shorter movements are not stretched.
-
-What we can see:
-
-- S2 uses channel 4 much more strongly for g09 and g12 than the other-subject median. Its g11 pattern is different. The mismatch is not just channel 7.
-- The three profiles overlap a lot across the other subjects. This summary does not show a single channel that separates them clearly.
-- In both repetitions, g12 lasts longer than g11 in S1 but shorter in S2. Duration is not a consistent shortcut across these people. A full movement also rises and falls, so one whole-movement slope could hide both changes.
-
-The model only sees 200 ms, not these complete movements. We have not chosen or tested another feature yet. Only repetitions 1–2 were plotted. Gesture labels located the examples; RMS was still fitted without them. No model settings, scores or final-test estimate changed. S23–S27 remain unused.
-
-## Historical failure report from #33 — 2026-11-20
-
-We checked the saved predictions from #33. No models were retrained for this diagnostic. These are historical results from the earlier protocol, not diagnostics of the new four-option run.
-
-S2 is the clearest problem: new-subject macro-F1 (Calibration) is 0.066, against the 0.246 Calibration average, but within-subject it reaches 0.795. The model can recognise that person's gestures much better when it has trained on their other repetitions.
-
-| Weakest new subjects | Within-subject (old fixed calibration) | New-subject — Calibration |
-|---|---:|---:|
-| S2 | 0.795 | 0.066 |
-| S7 | 0.858 | 0.156 |
-| S22 | 0.868 | 0.178 |
-| S8 | 0.862 | 0.195 |
-| S9 | 0.843 | 0.197 |
-
-New-subject recall (Calibration) is only 7.8% for g09 and 8.9% for g12, despite 3,741 and 4,045 examples. Of all g09 windows, 17.2% were predicted as g11; for g12, 16.2% were predicted as g11. Those confusion percentages pool windows; the recall numbers give each person equal weight.
-
-This fits the downstream table's “worst subject far below the mean” row. The low-recall warning matters too, although our overall new-subject score is low rather than good. Class weighting did little, so the next useful question is how features and channel positions change between people.
-
-The earlier L1 result also needs a careful reading: it kept all 50 new-subject features at C=0.1, so that test did not actually remove any columns. Smaller C, not `select_k`, would be the relevant knob in a later L1 test. We did not rerun a leaky split or measure training accuracy here. Within-subject and new-subject are both held-out scores; their gap is not a train/test gap.
-
-### Earlier proposal: shifted training copies
-
-**Update:** tested on S1–S10 (#47–48) and S1–S20 (#49–50). On 20 subjects both averages fell; keep the current pipeline. See the results near the top of this file.
-
-Keep each training example and add two copies with ring channels 1–8 shifted one place left/right. Move each channel's five features together; keep channels 9–10 fixed. Add copies only after splitting the folds, before fitting the classifier scaler. Evaluation windows stay unchanged.
-
-This tests whether small changes in electrode position would help the model handle a new person. It avoids the unstable g01 reference used by our earlier alignment rule. It needs no extra recordings or new user's scoring labels. It could also make similar finger gestures harder to distinguish. We have not shown that electrode shift caused these errors.
-
-If tried later, compare the updated pipeline with just this one change, using the same 22 people, calibration, features, classifier, seed, weights and folds. Check both modes and all people; use S2/g09/g12 to understand the result, not to pick a method just for them. This is still a proposal: no fix has been implemented or scored.
-
-## How calibration would work during use
-
-1. Record two practice repetitions of each of the 12 E1 gestures after fitting the electrodes.
-2. Save ten channel RMS values from those recordings.
-3. Divide the latest 200 ms window by those values, calculate the same 50 features, and predict every 150 ms with the trained model.
-4. Recalibrate after moving or refitting the electrodes.
-
-Calibration sets channel scales, not classifier parameters. DB1 simulates prompted calibration: repetitions 1–2 are spread throughout the recording, so later signals can affect earlier predictions. This is offline evaluation. Live control, gesture-change response and delay have not been tested. The current within-subject protocol instead fits RMS inside each training fold.
-
-## Final-test rule
-
-S23–S27 remain unused. Before opening them, freeze and commit the final code with `EXPECTED_SCORE.md`. Its estimate must use all scored test windows in subject cross-validation, including calibration windows. Report that separately from the Calibration score on repetitions 3–10.
-
-For each training and final-test person, calculate RMS from unlabelled repetition-1–2 signals with `prepare_all_windows()`. Keep all windows and their original order. Train the final model on all S1–S22 windows. On S23–S27, fit only those allowed per-person RMS scales; never fit or choose a classifier, selector, model scaler, alignment rule or other setting. Use the supplied submission writer. Final scoring includes calibration windows, so it is not a pure Calibration number.
-
-## Run details and files
-
-From 2026-11-20, the notebook setup sets the forest classifier to `n_jobs=-1` (all available CPU cores), including wrapped imbalance models. Existing scores were produced before this execution change; no new scores are claimed. Rerun setup and the relevant track-definition cells to use it in an existing kernel.
-
-We wrote down the settings before the later comparisons. Earlier tests stay in the log too; each new comparison adds to that history. #28 and #31 reused earlier predictions only after checking the data, features, code, settings and folds. Feature selection, class weighting and classifier scaling stayed inside training folds. None of the runs used S23–S27.
-
-The recent runs used Python 3.12.1, NumPy 2.5.3, SciPy 1.18.1 and scikit-learn 1.9.1. #22–23 used Python 3.11.4, NumPy 2.4.6, SciPy 1.17.1 and scikit-learn 1.9.1. #24–25 also used the older local environment; its baseline differs slightly from #1. Compare each method with the reference from its own run.
-
-| Test | Completed work |
-|---|---|
-| #8–10 | 345 model fits, 115 per setting |
-| #11–13 | 345 model fits; window checks passed |
-| #14–15 | 120 fits; 3 normalisation tests passed |
-| #16–17 | 120 fits; 4 alignment tests passed |
-| #18–19 | 120 fits; 4 no-RMS alignment tests passed |
-| #20–21 | 120 fits; 4 relative-MAV tests passed; about 230 s per setting |
-| #22–23 | 230 fits; 993 s without RMS, 1,834 s with RMS; about 47 minutes total on one CPU core |
-| #24–25 | 60 fits in 5.1 minutes |
-| #26–27 | 120 fits; 255 s current MNF, 253 s power-based; 5 MNF and 7 existing tests passed |
-| #28–30 | 120 new classifier fits, 60 tree-selector fits, 60 L1-selector fits; 359 s tree, 558 s L1; all 120 selector training inputs checked |
-| #31–32 | 60 new classifier fits in 212 s; all 60 training inputs checked |
-| #33–34 | 230 new fits; 329 s balanced, 322 s no weights; all 230 training inputs checked; original S1–S10 within-subject predictions matched exactly |
-| #35–38 | 460 new fits; all 460 training inputs checked; 27 EMG tests passed |
-| #39–40 | 230 original fits, then 230 fits in a fresh IPython replay of notebook cells; every prediction matched. The original run also checked all training inputs. |
-
-Runtimes for settings run together are not a controlled speed comparison. The JSON files contain the exact settings, subject/fold scores, feature masks where relevant, checks and source/data hashes. Recall is averaged equally across people unless labelled pooled.
-
-All these files are under `outputs/emg_inspection/`:
-
-| Test | Numbers and settings | Figures |
-|---|---|---|
-| RMS, ten subjects | `channel_normalisation_results.json` | `channel_normalisation.png` |
-| RMS, 22 subjects | `channel_normalisation_s1_s22_results.json` | See the notebook |
-| Alignment with RMS | `channel_alignment_results.json` | `channel_alignment.png` |
-| Alignment without RMS | `channel_alignment_no_rms_results.json` | `channel_alignment_no_rms.png` |
-| Relative MAV | `relative_mav_results.json` | `relative_mav_features.png` |
-| MNF | `mnf_comparison_results.json` | `mnf_comparison.png` |
-| Historical selection | `feature_selection_results.json` | `feature_selection_stability.png` |
-| Top-25 selection | `feature_selection_top25_results.json`, `feature_selection_top25_predictions.npz` | `feature_selection_top25_scores.png`, `feature_selection_top25_stability.png` |
-| Shifted training copies | `shift_training_results.json`, `shift_training_predictions.npz` | `shift_training_scores.png` |
-| Shifted training copies, S1–S20 | `shift_training_s1_s20_results.json`, `shift_training_s1_s20_predictions.npz` | `shift_training_s1_s20_scores.png` |
-| Correlations and weak shifts, S1–S10 | `correlation_weak_shifts_results.json`, `correlation_weak_shifts_predictions.npz` | `correlation_weak_shifts_scores.png` |
-| Weak shifts, S1–S20 | `weak_shifts_s1_s20_results.json`, `weak_shifts_s1_s20_predictions.npz` | `weak_shifts_s1_s20_scores.png` |
-| Weights, ten subjects | `class_imbalance_results.json` | `class_imbalance_counts.png`, `class_imbalance_recall.png` |
-| Weights, 22 subjects | `class_imbalance_s1_s22_results.json` | `class_imbalance_s1_s22_counts.png`, `class_imbalance_s1_s22_recall.png` |
-| Four imbalance options, updated protocol | `class_imbalance_four_options_results.json`; `class_imbalance_four_options_predictions.npz` | `class_imbalance_four_options.png`, `class_imbalance_four_options_recall.png` |
-| S2 calibration inspection | `s2_calibration_check.json` | `s2_calibration_channels.png` |
-| Two ring summaries | `ring_summary_results.json`, `ring_summary_predictions.npz`; optional original audit: `ring_summary_recorded_run_audit.json` | `ring_summary_comparison.png`, `ring_summary_details.png` |
-| g09, g12 and g11 plots | `weak_gesture_plots.json` | `weak_gesture_channel_profiles.png`, `weak_gesture_time_rep1.png`, `weak_gesture_time_rep2.png` |
-| Historical failure report | `failure_report_s1_s22.json` | `failure_confusion_s1_s22.png`, `failure_subjects_s1_s22.png` |
-
-To rerun a test, open `notebooks/track_emg_ninapro.ipynb`, run setup and real-data loading, then that test's definition, data and comparison cells. Later sections reuse the normalisation and relative-MAV definitions; run the selected-settings cells too. You do not need to rerun all earlier model comparisons. `chosen_pipeline_cfg` is the current selected configuration on `current_track`. Use the new current-evaluation section; `feature_track` and the earlier cells reproduce historical comparisons.
+</details>
 
 ## Who did what
 
-| Iteration | Who | Modules / tasks owned | Reviewed by |
-|---|---|---|---|
-| 1 | Marissa | Real-data setup, signal inspection, baseline validation | |
-| 1 | Barnus | Recording-selection fix, evaluation and smoke-test checks | |
-| 1 | Haripriya | Baseline feature check (shape, finite values, stats, flat windows, redundancy, subject scale), feature documentation, fold-safe selection A/B | |
-| 22–23 | Haripriya | S1–S22 RMS normalisation check (plan, notebook cells, run, logging); local `.venv` setup | |
-| 24–25 | Haripriya | Onset transition-window test (plan, notebook cells, run, logging) | |
+- **Marissa:** real-data setup, signal and channel inspection, no-calibration and transition-feature tests, and classifier comparisons.
+- **Haripriya:** baseline feature checks, the 22-subject RMS check, onset trimming, wavelets, and checks on seeds, selection, correlations and leakage.
+- **Barnabas:** recording selection and fold checks, calibration-aware evaluation, and matched comparisons for preprocessing, features, selection, imbalance, weak shifts and the linear SVM follow-up.
+
+See the [README](README.md) for the notebook run order. The original branch logs above keep the detailed alternatives, settings and plots.
