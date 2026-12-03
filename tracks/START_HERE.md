@@ -159,6 +159,13 @@ recordings to the relevant period (e.g. the sleep period of a night), and so on.
 `DESIGN_MENUS.md` are shortcuts, not a list you must choose from. Feature extraction and the
 classifier have no menu at all — they are meant to be your own work.
 
+**Where your final pipeline lives is up to you.** You do not have to run it through the track's
+adapter file: your own notebooks, scripts and functions are fine. What we need is (1) one clear
+entry point — a notebook or script — that reproduces your final reported numbers, with a short note
+in your README on how to run it; (2) the stages still recognisable as separate steps (preprocessing,
+features, selection, classification, inference, reporting); (3) the honest evaluation below; and
+(4) a fixed seed and pinned package versions, so a re-run gives the same numbers.
+
 What is **not** open is the honesty of the evaluation: keep the declared split unit, fit every
 scaler/selector/model inside the training fold, report the full metric panel with its spread, and
 never tune on the hold-out set (`HOLDOUT_EVALUATION.md`).
@@ -195,8 +202,9 @@ strengths suggest, and record who actually did what (`results_log_TEMPLATE.md` h
 
 Chapter 16 §16.3 calls an iteration finished only when it (1) runs end to end to a result, (2) reports
 the primary metric **with its spread** across subjects/records/folds, (3) is committed with a note of
-what changed and why, and (4) beats the previous iteration — or explains in writing why the change was
-kept anyway. Copy **[`results_log_TEMPLATE.md`](results_log_TEMPLATE.md)** into your team repo as
+what changed and why, and (4) beats your current best — or explains in writing why the change was
+kept anyway, or that it was reverted. Log the changes that did not help as well: they are valid rows,
+and Criterion 7 asks for at least one. Copy **[`results_log_TEMPLATE.md`](results_log_TEMPLATE.md)** into your team repo as
 `RESULTS.md` on day one and add a row each time; `rep["summary"]` from `evaluate()` prints the metric
 in exactly the required shape.
 
@@ -218,7 +226,7 @@ sheets, so you can hold your work against them before handing anything in.
 |---|:-:|---|---|
 | **Code** | 11 | The submitted repository/notebook itself — pipeline structure, DSP, leakage-safe validation, reproducibility | Report deadline |
 | **Report** | 12 | Written, submitted with `predictions.csv` | Report deadline |
-| **Presentation** | 6 | 10–15 min talk + 5–10 min Q&A | Showcase day |
+| **Presentation** | 6 | 8 min talk + 5 min Q&A, run from one shared computer; attendance at the whole showcase is mandatory | Slides (.pptx) on Canvas by 15:00 the day before; showcase day |
 | **Deadlines** | 1 | On-time submission of the code, report, `predictions.csv`, and your showcase slot | Throughout |
 
 **Shadow pairing.** Ahead of the project (at track assignment), your team is paired with one other team

@@ -80,8 +80,18 @@ trk.download_holdout("data/holdout")                 # only the hold-out ids
 holdout = trk.load("data/holdout")
 trk.write_submission(holdout, "predictions.csv", model)   # labels are never read
 ```
-Submit `predictions.csv` with your report. Do not score it yourself, and do not change the model
-afterwards: the hold-out is used once.
+Submit `predictions.csv` with your report. We score the hold-out; you may also score it yourselves
+and report the result, as long as you use it **only once**: predict it with the frozen final model
+(after committing `EXPECTED_SCORE.md`) and compute any metrics you like from those predictions. Do
+not change anything afterwards, and do not use the hold-out to choose between models — that is
+tuning on it, and the score no longer tells you how the model does on new data.
+
+**Sleep-EDF.** The hold-out is scored on the full recordings, so predict every epoch, including the
+long wake periods; cropping that uses the labels cannot be applied to it. To compare with published
+results, which are usually reported on the sleep period ± 30 min, also report your cross-validation
+metrics on that window, defined from the expert labels of the test fold. The hold-out subjects are
+aged 25–88, while subjects 0–19 are all young (25–34): keep that in mind when choosing training data
+and interpreting the hold-out score.
 
 Training, tuning or selecting features on a `group` in `holdout_ids` — even by accident — is a
 leakage violation exactly like ignoring the split unit, and is caught the same way: `RESULTS.md`,
