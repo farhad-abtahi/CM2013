@@ -53,18 +53,23 @@ validated against, use `requirements-lock.txt` instead of `requirements.txt`.
 
 ## Reproduce the EMG development scores
 
-Use [`notebooks/track_emg_ninapro.ipynb`](notebooks/track_emg_ninapro.ipynb) as the entry point and [`RESULTS.md`](RESULTS.md) for the scores and decisions. The recent EMG runs used Python 3.12.1 and the following package versions. Select this Python environment as your notebook kernel.
+Use [`notebooks/track_emg_ninapro.ipynb`](notebooks/track_emg_ninapro.ipynb) as the entry point and [`RESULTS.md`](RESULTS.md) for the scores and decisions. Install the EMG lock file in a Python 3.12.1 environment and select it as your notebook kernel.
 
 ```bash
-python -m pip install numpy==2.5.3 scipy==1.18.1 scikit-learn==1.9.1 joblib==1.6.0 threadpoolctl==3.7.0 matplotlib==3.11.2 ipykernel==7.4.0
+python -m pip install -r requirements-emg-lock.txt
 ```
 
-1. Run the setup and **Get the data** cells with `USE_REAL = True`. Use a development cache containing DB1 exercise E1 for S1–S22 only.
+1. Run setup and the Get the data cell with `USE_REAL = True`. It downloads S1–S22 to `~/cm2013-data/emg_ninapro` and reuses the parsed E1 recordings on later runs. Set `CM2013_DATA_DIR` before starting the kernel to use another data folder. An existing `data_cache/emg_ninapro` folder is used if neither an override nor the default cache exists.
 2. Run the definition cells for `NormalisedEMGTrack`, `RelativeMAVTrack` and `FoldNormalisedEMGTrack`, in that order.
-3. Under **Stage 4: make feature selection actually choose**, run the `Top25EMGTrack` and `run_selection25` definition cells, then `run_selection25("All 50")` to print reference #41.
-4. For weak shifts (#61), run the cells defining `shift_ring_features`, `FloorRiseEMGTrack` and `RiseShiftEMGTrack`, in that order. Then run `run_rise_shift('Weak shifts', rise_fall=False)` to print the candidate's scores.
+3. Under Stage 4: make feature selection actually choose, run the `Top25EMGTrack` and `run_selection25` definition cells, then `run_selection25("All 50")` to print reference #41.
+4. For weak shifts (#61), run the cells defining `shift_ring_features`, `FloorRiseEMGTrack` and `RiseShiftEMGTrack`, in that order. Then run `run_rise_shift('Weak shifts', rise_fall=False)` to print the candidate's scores. For the table comparing #41, #61 and #62, run the cell that starts with `# Compare the three settings from our S1–S22 development runs.`
+5. Run Weak-shift forest: development metrics to show macro-F1, Cohen’s κ, balanced accuracy and confusion matrices.
 
-The forest uses seed 0. Within-subject folds split repetitions, and new-subject folds split subjects. Earlier comparison cells are optional. The final-test pipeline is still pending a freeze. Keep S23–S27 in a separate cache for final prediction.
+The forest uses seed 0. Within-subject folds split repetitions, and new-subject folds split subjects. Earlier comparison cells are optional.
+
+### Final prediction
+
+The final test section uses the same weak-shift fit as #61. Freeze the pipeline and commit its code. Record that commit in `EXPECTED_SCORE.md` and commit the file before opening S23–S27. Run the final training and prediction definition cell, then set `RUN_FINAL_TEST = True` in the next cell for the single final run. It fits on S1–S22, uses a separate cache for S23–S27, and writes one prediction per window to `predictions.csv`. Submit the file and leave scoring to the instructor.
 
 ## Capstone datasets — you download them, not us
 
