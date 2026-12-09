@@ -3,10 +3,10 @@
 > **Copy this file into YOUR team's project repository** (not this scaffold repo) as
 > `RESULTS.md`, and add one row per iteration as you go — not the night before the deadline.
 > It exists because Chapter 16 §16.3 defines an iteration as *done* only when it (1) runs end
-> to end to a result, (2) reports the primary metric **with its spread**, (3) is committed with
+> to end to a result, (2) reports the primary metric **with its spread**, (3) is recorded with
 > a note saying what changed and why, and (4) is at least as good as your current best —
 > **or** says in writing why the change was kept anyway, or that it was reverted. This table is where (2), (3) and (4)
-> land; `git log` is where (1) becomes checkable. It also makes writing the report an assembly
+> land; the code or notebook behind each row is where (1) becomes checkable. It also makes writing the report an assembly
 > job rather than an archaeology project.
 >
 > **This file is graded.** `CAPSTONE_REPORT_RUBRIC.md` **Criterion 9 — Iteration & revision
@@ -27,7 +27,7 @@ Paste the metric straight from the harness — `rep["summary"]` prints the requi
 `mean cohens_kappa 0.61 (sd 0.12, range 0.34-0.73 across 8 subjects)`. A pooled number with no
 spread is half a result.
 
-| # | Date | What changed & why (one line) | Primary metric **with spread** | Better than current best? | Kept? If not better: why kept, or "reverted" | Commit or tag |
+| # | Date | What changed & why (one line) | Primary metric **with spread** | Better than current best? | Kept? If not better: why kept, or "reverted" | Commit or tag (if you have one) |
 |---|---|---|---|---|---|---|
 | 1 | 2026-09-29 | *e.g.* supplied baseline, unchanged — establish the floor | mean κ 0.41 (sd 0.09, range 0.29–0.55 across 6 subjects) | — (baseline) | — | `a1b2c3d` |
 | 2 | *e.g.* 2026-10-06 | *e.g.* z-score each recording in preprocessing — reduce between-subject amplitude differences | mean κ 0.40 (sd 0.10, range 0.27–0.54 across 6 subjects) | no | *e.g.* not kept: no improvement, within the spread — reverted | `d4e5f6a` |
@@ -42,45 +42,66 @@ silent higher mean.*
 
 **Log what did not work too.** A change you tried and reverted is a valid, useful row — Criterion 7
 asks for at least one alternative that was tested and did not help. "Kept" means adopted into the
-pipeline for the next steps; compare each new change with your **current best**, not with a row
-you rejected.
+pipeline for the next steps.
+
+**What you compare with.** Your *current best* (the *reference*) is the pipeline you have adopted
+so far: the supplied baseline at first, then the last row marked "kept". It is not necessarily the
+highest number in the table, because you may have kept a lower-scoring change for a stated reason.
+Compare each new change with the reference, never with a row you rejected, and say in the row
+which one it is.
 
 **Comparing several options in one stage.** If you try two or three alternatives side by side
-(e.g. three filters), number the rows by stage (3a, 3b, 3c) and compare each with the pipeline you
-started that stage with, not with each other. Mark the one you carried forward "kept" and say why;
-the others are "not kept" with the reason, e.g. "better than the reference, but 3b was better
-(numbers)". If you carried forward an option that did not have the best score, say why in that row.
+(e.g. three filters), number the rows 3a, 3b, 3c and compare each with the same reference in the "better" column;
+compare them with each other when you explain which one you chose. Mark the one you carried
+forward "kept" and say why; the others are "not kept" with the
+reason. If the differences are smaller than the spread, say so: "no measurable difference; kept 3b
+because it is simpler" is a good row. The next stage starts from the option you carried forward.
 
-**How to organise branches, commits and logs.** Pick whichever way of working suits your team.
-All of these are accepted, and so is a mix:
+**How to organise branches, commits and logs.** We grade the content of your log, not how you
+used git. Pick whichever way of working suits your team; all of these are accepted, and so is a
+mix:
 
-| Option | How you work | What each row names |
+| Option | How you work | What the "Commit or tag" column holds |
 |---|---|---|
 | 1. One branch | everyone commits to `main` | the commit hash |
 | 2. A branch per person or stage | e.g. preprocessing / features / classifier, merged into `main` later | branch + commit hash |
-| 3. A branch or tag per iteration | each experiment gets its own branch, or a tag such as `it-07`; kept ones are merged, reverted ones stay as they are | the tag alone is enough (or branch + commit hash) |
+| 3. A tag (or branch) per iteration | tag the commit of each iteration; kept ones end up in `main`, reverted ones stay where they are | the tag name, or branch + commit hash |
 
-New to git? Option 3 with tags is the simplest. When an iteration is done and committed, run
-`git tag it-07` and `git push --tags`. Tags can also be added afterwards to a commit you already
-made: `git tag it-07 <commit hash>`. Tags are not pushed with your commits, so remember
-`git push --tags`.
+**If unsure:** keep one `RESULTS.md` on `main` and commit it whenever you add rows.
+
+**Tags, for those new to git.** A tag is a name for a commit. Push your work as usual, then:
+
+```
+git tag it-07              # name the commit you just made
+git push --tags            # a plain `git push` does not send tags
+```
+
+You can also tag a commit you made earlier: find its hash with `git log --oneline`, then
+`git tag it-03 <hash>` and `git push --tags`. Any unique name works (`it-07`, `nora-it-03`); it does
+not have to match the row number.
+
+**No commit for an iteration?** That happens, e.g. a parameter changed and re-run in a notebook.
+Write "notebook only" in the column and name the notebook and the configuration you ran
+(e.g. "features.ipynb, n_bands=6, everything else as row 4"), since the cell may hold a different value
+now. It does not cost points. Committing as you go is still the better habit: it makes your numbers easy to
+reproduce, for you and for us.
 
 Whichever option you use:
 
-- every commit, branch or tag a row names must still be in your team repository when you submit.
-  Do not delete branches or tags you refer to, and do not force-push over them;
-- how you merge into `main` (normal merge, squash or rebase) is up to you, as long as what the
-  rows refer to stays pushed. `main` holds your final pipeline;
+- keep what your rows refer to (commits, notebooks, configurations) available until grading.
+  The simplest way is to keep your branches and tags: on GitHub, check that "Automatically delete
+  head branches" is off if you merge branches. Branch names and merge style do not affect marks;
+- how you merge into `main` (normal merge, squash or rebase) is up to you. `main` holds your final
+  pipeline;
 - several rows may share one commit if it contains everything needed to reproduce each of them
   (e.g. a notebook cell that runs several configurations side by side). Then name the
   configuration or cell in the row;
 - more than one log file is fine, e.g. one per person or stage in a `results/` folder. `RESULTS.md`
-  then holds the baseline and final numbers and the decision and revision logs, and links to the
-  other logs. Each log says which pipeline its rows were compared against. A revision that crosses
-  from one log to another (a later stage sending you back to an earlier one) is described in
-  `RESULTS.md`;
-- commit the log files as you add rows. For Criterion 9 we check the history of the log itself:
-  rows added while the work happened, not all at once at the end.
+  then holds the baseline and final numbers, the decision and revision logs and who did what, and
+  links to the other logs, which must be on `main` when you submit. Each log says which stages it covers. A revision that crosses from one log to another
+  (a later stage sending you back to an earlier one) is described in `RESULTS.md`;
+- add rows while the work happens; it is far easier than reconstructing them. Started late?
+  Enter past iterations now with their real dates, including the ones that failed.
 
 ## ⚠️ Before you fill in many rows — the garden of forking paths
 
@@ -136,7 +157,7 @@ add rows as the pipeline grows, and note the alternative you rejected.
 | 1. Data loading | *e.g.* 8 subjects, both nights | more subjects, one night each | subject-level split needs both nights inside one group | 1 | — |
 | 2. Preprocessing |  |  |  |  |  |
 | 3. Feature extraction |  |  |  |  |  |
-| 4. Feature selection | *e.g.* `select="none"` | ANOVA `SelectKBest`, tree importances | 14 features vs. ~1 800 epochs — pruning risked more than it saved | 1 | *e.g.* **yes, iter 4** — `select_k=20` was a no-op (harness said so); switched to `k=6` |
+| 4. Feature selection | *e.g.* ANOVA `SelectKBest`, `select_k=20` | `select="none"`, tree importances | cheap and easy to read | 1 | *e.g.* **yes, iter 4** — `select_k=20` was a no-op with 14 features (harness said so); switched to `k=6` |
 | 5. Classification, incl. `imbalance` | *e.g.* `imbalance="balanced"` | `"none"`, `"resample"`, `"threshold"` | *(if you kept the default, say you looked and why — a silent default earns nothing)* |  |  |
 | 6. Inference |  |  |  |  |  |
 | 7. Reporting |  |  |  |  |  |

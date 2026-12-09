@@ -201,8 +201,8 @@ strengths suggest, and record who actually did what (`results_log_TEMPLATE.md` h
 ## Every iteration gets logged (definition of "done")
 
 Chapter 16 §16.3 calls an iteration finished only when it (1) runs end to end to a result, (2) reports
-the primary metric **with its spread** across subjects/records/folds, (3) is committed with a note of
-what changed and why, and (4) beats your current best — or explains in writing why the change was
+the primary metric **with its spread** across subjects/records/folds, (3) is recorded with a note of
+what changed and why, and (4) is at least as good as your current best — or explains in writing why the change was
 kept anyway, or that it was reverted. Log the changes that did not help as well: they are valid rows,
 and Criterion 7 asks for at least one. Copy **[`results_log_TEMPLATE.md`](results_log_TEMPLATE.md)** into your team repo as
 `RESULTS.md` on day one and add a row each time; `rep["summary"]` from `evaluate()` prints the metric

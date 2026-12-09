@@ -52,7 +52,7 @@ outscore a team with a better number and sloppy execution.
 | 4 | **Reproducibility & engineering** | 2 | Code | Fixed seed, config-driven run, environment pinned (`requirements.txt`/lock file), and the track's `smoke()` path passes — a grader can re-run the submitted code and get the same numbers | Reproducible in spirit but missing one element (e.g. seed fixed, but no pinned environment) | Runs, but re-running plausibly gives different numbers (unseeded randomness) | Not reproducible from what's submitted |
 | 5 | **Defence of the report's decisions (oral)** | 3 | Presentation | Design decisions are justified against the spec; results are read against a meaningful ceiling (chance, the supplied baseline, or an inter-rater/label-noise ceiling where relevant); limitations are stated honestly, including a concrete "what would go wrong on new data" | Clear report, but justification or limitations section is thin | Report describes *what* was done but rarely *why*; no honest limitations | Report does not explain the pipeline well enough to follow |
 | 6 | **Deadlines** | 1 | Process | Report, code, `predictions.csv`, and the presentation slot are all delivered on time, no extension needed | Late by less than 48h with prior notice, no disruption to grading | — | Late without notice, or a deliverable is missing entirely |
-| 9 | **Iteration & revision history** | 3 | `RESULTS.md` (2) + Presentation (1) | `RESULTS.md` (from `results_log_TEMPLATE.md`) shows a dated iteration log with the primary metric **and its spread** per row, a decision log naming the alternatives rejected, **and at least one decision that was explicitly revisited and changed because of a later result** — with the downstream symptom that triggered it named (e.g. "worst-subject κ 0.14 vs mean 0.61 → went back to stage 2 and added per-subject normalisation"). The team can walk through that reversal live | An iteration log with spreads and a decision log, but every change moves *forward* — no earlier decision is ever revisited, or a revision happened but the triggering result isn't named | `RESULTS.md` exists but is a bare list of numbers: no spreads, no reasons, no alternatives, no revisions | No iteration record; the pipeline is presented as if it arrived finished — which no honest pipeline does |
+| 9 | **Iteration & revision history** | 3 | `RESULTS.md` (2) + Presentation (1) | `RESULTS.md` (from `results_log_TEMPLATE.md`, together with any logs it links to) shows a dated iteration log with the primary metric **and its spread** per row, a decision log naming the alternatives rejected, **and at least one decision that was explicitly revisited and changed because of a later result** — with the downstream symptom that triggered it named (e.g. "worst-subject κ 0.14 vs mean 0.61 → went back to stage 2 and added per-subject normalisation"). The team can walk through that reversal live | An iteration log with spreads and a decision log, but every change moves *forward* — no earlier decision is ever revisited, or a revision happened but the triggering result isn't named | `RESULTS.md` exists but is a bare list of numbers: no spreads, no reasons, no alternatives, no revisions | No iteration record; the pipeline is presented as if it arrived finished — which no honest pipeline does |
 
 **On Criterion 9.** This is the criterion that grades the *loop*, not the destination.
 Going forward — try something, keep it, try the next thing — is a to-do list, not an
@@ -61,10 +61,9 @@ back **up** the pipeline: a per-class recall that exposed a missing feature, a
 worst-subject κ that indicted the preprocessing, a "feature selection changed nothing"
 harness note that revealed `select_k` exceeded the feature count. A revision that *lowered*
 the headline metric but was kept for a stated reason ("κ fell 0.02 but the worst subject
-rose from 0.18 to 0.31") is **full marks** evidence, not a weakness. `git log` is the
-cross-check that the log was kept as the work happened rather than reconstructed the night
-before; a `RESULTS.md` committed once, complete, on the deadline scores the "minimal" row
-however well written it is.
+rose from 0.18 to 0.31") is **full marks** evidence, not a weakness. We grade the content of the log — `RESULTS.md`
+together with any logs it links to — not how or when you committed it. A log where every row is an improvement, with no dead ends
+and no reversals, is the "partial" row however it was written.
 
 ## The 2 domain-specific criteria — 7 points
 
@@ -169,9 +168,10 @@ The point value is unchanged at **4**, and the sheet still totals **30**.
 - **"Code" means the actual submitted repository/notebook, not the report's description
   of it.** Where code and report disagree (report claims fold-safe scaling, code shows
   otherwise), grade Criterion 3 from the code — it's the ground truth.
-- **Criterion 9 needs the log to exist *during* the project.** Copy
-  `results_log_TEMPLATE.md` into your team repo as `RESULTS.md` in week 1 and commit to it as
-  the work happens. A log reconstructed afterwards reads exactly like one — every row an
+- **Criterion 9 is easiest if the log grows *during* the project.** Copy
+  `results_log_TEMPLATE.md` into your team repo as `RESULTS.md` in week 1 and add rows as the
+  work happens. Started late? Enter past iterations now with their real dates, including the
+  ones that failed. A log reconstructed afterwards reads exactly like one — every row an
   improvement, no dead ends, no reversals — and that pattern is the "partial" row, because a
   project with no dead ends is a project with no investigation.
 - **The critical-comparison essay and teamwork are separate.** Both are graded

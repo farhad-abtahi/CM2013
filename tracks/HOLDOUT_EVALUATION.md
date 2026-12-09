@@ -11,8 +11,8 @@ public — `load()` always returns fully labelled recordings, there is no separa
 file the instructor hands out. The hold-out split is enforced by **id discipline**, exactly
 like the leakage-safe split everywhere else in this scaffold: `TrackMeta.holdout_ids` names
 the `group`s (subjects/records) your team must train on nothing from and predict blind. The
-same honesty mechanism the rest of this course already leans on — `RESULTS.md` + the `git log`
-cross-check (Criterion 9) — is what makes "predict blind" enforceable on a public dataset; it
+same honesty mechanism the rest of this course already leans on — what you document in
+`RESULTS.md` and `EXPECTED_SCORE.md`, checked against your code — is what makes "predict blind" enforceable on a public dataset; it
 is not a cryptographic guarantee, and it does not need to be.
 
 ## Submission format (set per track by `TrackMeta.submission_granularity`)
@@ -63,13 +63,16 @@ trk.assert_no_holdout(recs)                          # raises if a hold-out reco
 ```
 
 **2. Register your expected score — before you look at the hold-out.** When your final model is
-frozen, commit a file `EXPECTED_SCORE.md` to your team repository containing:
+frozen, write a file `EXPECTED_SCORE.md` in your team repository containing:
 - the track's default metric from your cross-validation, as **mean ± SD across folds**;
 - the split unit and number of folds;
-- the commit of the frozen final model.
+- which model it is: its commit or tag if you have one, otherwise the notebook or script and its
+  configuration.
 
-The commit time is your registration: it must come **before** the hold-out data appears in your
-repository's history. This turns the hold-out into a test of your own estimate. Scoring within or
+Commit it before you download the hold-out if you can. That is the easiest way to show the
+estimate came first, but commit timing or order does not cost points. What matters is that the
+estimate and the model were fixed before you predicted the hold-out, and that no hold-out data
+was used in development. This turns the hold-out into a test of your own estimate. Scoring within or
 below your CV range is the normal, honest outcome; a hold-out score far above it is a question we
 will ask.
 
@@ -82,7 +85,7 @@ trk.write_submission(holdout, "predictions.csv", model)   # labels are never rea
 ```
 Submit `predictions.csv` with your report. We score the hold-out; you may also score it yourselves
 and report the result, as long as you use it **only once**: predict it with the frozen final model
-(after committing `EXPECTED_SCORE.md`) and compute any metrics you like from those predictions. Do
+(after writing `EXPECTED_SCORE.md`) and compute any metrics you like from those predictions. Do
 not change anything afterwards, and do not use the hold-out to choose between models — that is
 tuning on it, and the score no longer tells you how the model does on new data.
 
@@ -94,8 +97,8 @@ aged 25–88, while subjects 0–19 are all young (25–34): keep that in mind w
 and interpreting the hold-out score.
 
 Training, tuning or selecting features on a `group` in `holdout_ids` — even by accident — is a
-leakage violation exactly like ignoring the split unit, and is caught the same way: `RESULTS.md`,
-`EXPECTED_SCORE.md` and `git log`.
+leakage violation exactly like ignoring the split unit, and is caught the same way: from your
+code, `RESULTS.md` and `EXPECTED_SCORE.md`.
 
 ## How the instructor scores it
 ```python
