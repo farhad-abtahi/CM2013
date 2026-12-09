@@ -13,7 +13,7 @@ together with your code and presentation ([`CAPSTONE_REPORT_RUBRIC.md`](CAPSTONE
 | **Deadline** | Thu 10 Dec 2026 |
 | **Language** | English |
 | **Layout** | Any readable template, 11–12 pt, numbered figures and tables, page numbers |
-| **Code** | Don't paste code. Give the repository link and the commit or tag of your final model (or the notebook and configuration). Keep the repository private and invite the teacher as a collaborator (GitHub: Settings → Collaborators → add `farhad-abtahi`). |
+| **Code** | Don't paste code. Give the repository link and the commit or tag of your final model (or the notebook and configuration). Keep the repository private and invite the teachers as collaborators (GitHub: Settings → Collaborators → add `farhad-abtahi` and `eduardo-illueca`). |
 
 Twenty pages is a limit, not a target. The appendix is optional reading, so keep everything that matters in the main text.
 
