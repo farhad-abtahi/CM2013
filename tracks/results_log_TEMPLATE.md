@@ -27,7 +27,7 @@ Paste the metric straight from the harness — `rep["summary"]` prints the requi
 `mean cohens_kappa 0.61 (sd 0.12, range 0.34-0.73 across 8 subjects)`. A pooled number with no
 spread is half a result.
 
-| # | Date | What changed & why (one line) | Primary metric **with spread** | Better than current best? | Kept? If not better: why kept, or "reverted" | Commit |
+| # | Date | What changed & why (one line) | Primary metric **with spread** | Better than current best? | Kept? If not better: why kept, or "reverted" | Commit or tag |
 |---|---|---|---|---|---|---|
 | 1 | 2026-09-29 | *e.g.* supplied baseline, unchanged — establish the floor | mean κ 0.41 (sd 0.09, range 0.29–0.55 across 6 subjects) | — (baseline) | — | `a1b2c3d` |
 | 2 | *e.g.* 2026-10-06 | *e.g.* z-score each recording in preprocessing — reduce between-subject amplitude differences | mean κ 0.40 (sd 0.10, range 0.27–0.54 across 6 subjects) | no | *e.g.* not kept: no improvement, within the spread — reverted | `d4e5f6a` |
@@ -45,10 +45,42 @@ asks for at least one alternative that was tested and did not help. "Kept" means
 pipeline for the next steps; compare each new change with your **current best**, not with a row
 you rejected.
 
-**Commits.** Several rows may share one commit hash if that commit contains everything needed to
-reproduce each of them (e.g. a notebook cell that runs several configurations side by side) — name
-the configuration or cell in the row. Separate commits as you work are still better: `git log` is
-how Criterion 9 checks that the log was kept during the project.
+**Comparing several options in one stage.** If you try two or three alternatives side by side
+(e.g. three filters), number the rows by stage (3a, 3b, 3c) and compare each with the pipeline you
+started that stage with, not with each other. Mark the one you carried forward "kept" and say why;
+the others are "not kept" with the reason, e.g. "better than the reference, but 3b was better
+(numbers)". If you carried forward an option that did not have the best score, say why in that row.
+
+**How to organise branches, commits and logs.** Pick whichever way of working suits your team.
+All of these are accepted, and so is a mix:
+
+| Option | How you work | What each row names |
+|---|---|---|
+| 1. One branch | everyone commits to `main` | the commit hash |
+| 2. A branch per person or stage | e.g. preprocessing / features / classifier, merged into `main` later | branch + commit hash |
+| 3. A branch or tag per iteration | each experiment gets its own branch, or a tag such as `it-07`; kept ones are merged, reverted ones stay as they are | the tag alone is enough (or branch + commit hash) |
+
+New to git? Option 3 with tags is the simplest. When an iteration is done and committed, run
+`git tag it-07` and `git push --tags`. Tags can also be added afterwards to a commit you already
+made: `git tag it-07 <commit hash>`. Tags are not pushed with your commits, so remember
+`git push --tags`.
+
+Whichever option you use:
+
+- every commit, branch or tag a row names must still be in your team repository when you submit.
+  Do not delete branches or tags you refer to, and do not force-push over them;
+- how you merge into `main` (normal merge, squash or rebase) is up to you, as long as what the
+  rows refer to stays pushed. `main` holds your final pipeline;
+- several rows may share one commit if it contains everything needed to reproduce each of them
+  (e.g. a notebook cell that runs several configurations side by side). Then name the
+  configuration or cell in the row;
+- more than one log file is fine, e.g. one per person or stage in a `results/` folder. `RESULTS.md`
+  then holds the baseline and final numbers and the decision and revision logs, and links to the
+  other logs. Each log says which pipeline its rows were compared against. A revision that crosses
+  from one log to another (a later stage sending you back to an earlier one) is described in
+  `RESULTS.md`;
+- commit the log files as you add rows. For Criterion 9 we check the history of the log itself:
+  rows added while the work happened, not all at once at the end.
 
 ## ⚠️ Before you fill in many rows — the garden of forking paths
 
